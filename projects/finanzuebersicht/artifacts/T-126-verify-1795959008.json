@@ -1,0 +1,12 @@
+{
+  "task": "T-126",
+  "ts": "2026-11-29T13:30:08Z",
+  "ok": true,
+  "results": [
+    {
+      "cmd": "python scripts/validate.py frontend",
+      "exit": 0,
+      "out": "# validate.py frontend\n\n[OK] frontend: Frontend lint/typecheck/test/build (Vite, React, TS, Tailwind v4, Vitest, T-116) - node_modules vorhanden, npm ci uebersprungen; lint, typecheck, test, build bestanden\n\nErgebnis: bestanden\n"
+    }
+  ]
+}
