@@ -5,11 +5,18 @@ verifier": Anforderungs-IDs in Tests referenziert) um. Dieser Test stellt
 sicher, dass die nicht-funktionalen Anforderungen aus den Bereichen
 Datenhaltung (N-DB), Betrieb (N-OPS) und Sicherheit (N-SEC) sowie die
 Abnahme-IDs der Milestones M2 (F-DUP, F-IMP, F-EXP-04/07), M3 (Sync F-SYN,
-Auftraege F-AUF-04/05/07, Gleichzeitigkeit F-CON-05) und M4 (Konten und Gruppen
+Auftraege F-AUF-04/05/07, Gleichzeitigkeit F-CON-05), M4 (Konten und Gruppen
 F-KTO-01..07/10/11, Buchungsliste F-BUC-01..06, Dublettenauflösung F-DUP-05,
 Kennzeichen/Notiz/Abstimmung F-ABS-01..06, Suche F-SUC-01..07, Export
-F-EXP-01..07, Gleichzeitigkeit F-CON-01..06, Performance N-PERF-01) in
-mindestens einer echten Testdatei unter tests/ namentlich genannt werden.
+F-EXP-01..07, Gleichzeitigkeit F-CON-01..06, Performance N-PERF-01) und M5
+(Design F-DES-01..11, Grundlayout F-UI-01..07, Buchungsliste F-BUC-01..06,
+Auftraege F-AUF-01..03/05, Detail F-DET-01, Mobil/Touch F-MOB-01..06/09/12/15)
+in mindestens einer echten Testdatei namentlich genannt werden.
+
+M5 ist ein Frontend-Milestone: seine Abnahme-IDs werden in den Vitest-Tests
+unter ``frontend/src/**/*.test.ts(x)`` (u. a. ``contrast.test.ts``) sowie in den
+Playwright-E2E-Tests unter ``tests/e2e`` referenziert. Die Suche umfasst deshalb
+beide Testfamilien.
 
 Die Meta-Testdatei schliesst sich selbst von der Suche aus, damit die Pflicht-IDs
 ausschliesslich aus Fachtests stammen und nicht trivial durch die Auflistung in
@@ -20,6 +27,9 @@ from pathlib import Path
 
 # Wurzelverzeichnis tests/ (eine Ebene über tests/unit/).
 TESTS_DIR = Path(__file__).resolve().parent.parent
+
+# Projektwurzel (zwei Ebenen über tests/unit/); Fundort der Frontend-Vitest-Tests.
+REPO_ROOT = TESTS_DIR.parent
 
 # Diese Meta-Testdatei wird von der Suche ausgeschlossen.
 SELF = Path(__file__).resolve()
@@ -32,8 +42,11 @@ SELF = Path(__file__).resolve()
 # Milestones M4 (Konten und Gruppen F-KTO-01..07/10/11, Buchungsliste
 # F-BUC-01..06, Dublettenaufloesung F-DUP-05, Kennzeichen/Notiz/Abstimmung
 # F-ABS-01..06, Suche F-SUC-01..07, Export F-EXP-01..07, Gleichzeitigkeit
-# F-CON-01..06, Performance N-PERF-01). Jede muss mindestens einmal als
-# Substring in einer echten Testdatei unter tests/ vorkommen.
+# F-CON-01..06, Performance N-PERF-01) und die Abnahme-IDs des Milestones M5
+# (Design-System F-DES-01..11, Grundlayout F-UI-01..07, Auftrags-Vorschau
+# F-AUF-01..03/05, Detailbereich F-DET-01, Mobile/Touch F-MOB-01..06/09/12/15).
+# Jede muss mindestens einmal als Substring in einer echten Testdatei vorkommen
+# (siehe ``_collect_test_sources``: Python-Tests unter tests/ und Frontend-Vitest).
 REQUIRED_IDS = (
     "N-DB-01",
     "N-DB-02",
@@ -123,16 +136,63 @@ REQUIRED_IDS = (
     "N-SEC-01",
     "N-SEC-02",
     "N-SEC-03",
+    # M5: Design-System (F-DES-01..11). Belegt in frontend/src/styles/contrast.test.ts
+    # (F-DES-01..06/08) und tests/unit/test_frontend_review_guard.py (F-DES-07/09);
+    # F-DES-10/11 in tests/e2e/test_design_page.py und tests/e2e/test_design_checks.py.
+    "F-DES-01",
+    "F-DES-02",
+    "F-DES-03",
+    "F-DES-04",
+    "F-DES-05",
+    "F-DES-06",
+    "F-DES-07",
+    "F-DES-08",
+    "F-DES-09",
+    "F-DES-10",
+    "F-DES-11",
+    # M5: Grundlayout, Navigation, Theme, Formate (F-UI-01..07).
+    "F-UI-01",
+    "F-UI-02",
+    "F-UI-03",
+    "F-UI-04",
+    "F-UI-05",
+    "F-UI-06",
+    "F-UI-07",
+    # M5: Auftrags-Vorschau Anzeige (F-AUF-01..03; F-AUF-05 bereits oben).
+    "F-AUF-01",
+    "F-AUF-02",
+    "F-AUF-03",
+    # M5: Detailbereich Einzelbuchung (F-DET-01).
+    "F-DET-01",
+    # M5: Mobile und Touch-Bedienung (F-MOB-01..06/09/12/15).
+    "F-MOB-01",
+    "F-MOB-02",
+    "F-MOB-03",
+    "F-MOB-04",
+    "F-MOB-05",
+    "F-MOB-06",
+    "F-MOB-09",
+    "F-MOB-12",
+    "F-MOB-15",
 )
 
 
 def _collect_test_sources() -> dict[Path, str]:
-    """Liest alle .py-Dateien unter tests/ (ohne diese Meta-Datei) als utf-8."""
+    """Liest alle Testquellen (Python-Tests und Frontend-Vitest) als utf-8.
+
+    Umfasst die Python-Tests unter ``tests/`` (ohne diese Meta-Datei) und die
+    Vitest-Testdateien ``frontend/src/**/*.test.ts``/``*.test.tsx``. Damit werden
+    auch die M5-Anforderungs-IDs erfasst, deren Nachweis (Design-Tokens,
+    Touch-Masse) in den Frontend-Tests liegt.
+    """
     sources: dict[Path, str] = {}
     for path in sorted(TESTS_DIR.rglob("*.py")):
         if path.resolve() == SELF:
             continue
         sources[path] = path.read_text(encoding="utf-8")
+    for pattern in ("*.test.ts", "*.test.tsx"):
+        for path in sorted((REPO_ROOT / "frontend" / "src").rglob(pattern)):
+            sources[path] = path.read_text(encoding="utf-8")
     return sources
 
 

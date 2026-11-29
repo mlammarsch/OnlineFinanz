@@ -19,6 +19,16 @@
         "PYTHONPATH": "${workspaceFolder}/backend"
       },
       "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Frontend (npm run dev)",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "cwd": "${workspaceFolder}/frontend",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
     }
   ]
 }

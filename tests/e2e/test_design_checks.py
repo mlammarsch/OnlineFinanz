@@ -68,6 +68,11 @@ _AXE_RUN = """
       impact: violation.impact,
       help: violation.help,
       targets: violation.nodes.map((node) => node.target.join(' ')),
+      nodes: violation.nodes.map((node) => ({
+        target: node.target.join(' '),
+        html: node.html,
+        failureSummary: node.failureSummary,
+      })),
     })),
   }))
 """

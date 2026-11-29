@@ -115,6 +115,10 @@ unbekannte Pfade erhalten weiterhin den 404 im JSON-Fehlerformat. Dateien unter
 - Task **Demo-Daten** legt den Demo-Bestand an (entspricht `uv run python -m finue demo --reset`).
 - F5 startet die Launch-Konfiguration **Backend uvicorn** auf `http://127.0.0.1:8000` gegen
   dieselbe Entwicklungsdatenbank `data/dev.db` (`DATABASE_URL=sqlite:///data/dev.db`).
+- F5 startet die Launch-Konfiguration **Frontend (npm run dev)** den Vite-Entwicklungsserver
+  (`cwd = ${workspaceFolder}/frontend`, `npm run dev`) auf `http://127.0.0.1:5173`; der Proxy
+  leitet `/api` an das Backend weiter. Fuer die volle Oberflaeche Backend und Frontend parallel
+  starten (N-OPS-01).
 - Launch und Task laufen beide im Projektwurzelverzeichnis (`cwd = ${workspaceFolder}`) und
   setzen `DATABASE_URL` identisch; so oeffnen F5 und der Task garantiert dieselbe Datei.
   Die Launch-Konfiguration setzt zusaetzlich `PYTHONPATH=${workspaceFolder}/backend`.

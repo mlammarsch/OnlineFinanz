@@ -86,9 +86,7 @@ def _role_accounts(client: httpx.Client, account_ids: list[int]) -> dict[str, in
     return roles
 
 
-def test_kopf_mit_zeitraum_summe_und_saldo_f_auf_01(
-    e2e_server, desktop_page: Page, demo_data: list[int]
-) -> None:
+def test_kopf_mit_zeitraum_summe_und_saldo_f_auf_01(e2e_server, desktop_page: Page, demo_data: list[int]) -> None:
     """Der zugeklappte Kopf zeigt Zeitraum, negative Summe und erwarteten Saldo (F-AUF-01)."""
 
     with httpx.Client(base_url=e2e_server.base_url, timeout=30.0) as client:
@@ -118,9 +116,7 @@ def test_kopf_mit_zeitraum_summe_und_saldo_f_auf_01(
     expect(desktop_page.get_by_test_id("orders-list")).to_have_count(0)
 
 
-def test_aufklappen_zeigt_auftraege_sortiert_f_auf_02(
-    e2e_server, desktop_page: Page, demo_data: list[int]
-) -> None:
+def test_aufklappen_zeigt_auftraege_sortiert_f_auf_02(e2e_server, desktop_page: Page, demo_data: list[int]) -> None:
     """Aufgeklappt zeigt die Liste die Auftraege in Server-Reihenfolge (F-AUF-02)."""
 
     with httpx.Client(base_url=e2e_server.base_url, timeout=30.0) as client:
@@ -147,9 +143,7 @@ def test_aufklappen_zeigt_auftraege_sortiert_f_auf_02(
         assert order["counterparty"] in texts[index], f"Zeile {index} passt nicht zum Server-Auftrag."
 
 
-def test_zeitraumwechsel_aendert_summe_f_auf_01(
-    e2e_server, desktop_page: Page, demo_data: list[int]
-) -> None:
+def test_zeitraumwechsel_aendert_summe_f_auf_01(e2e_server, desktop_page: Page, demo_data: list[int]) -> None:
     """Der Zeitraum 30/60/90 laedt neu und ist als Anzeige-Einstellung gemerkt (F-AUF-01)."""
 
     with httpx.Client(base_url=e2e_server.base_url, timeout=30.0) as client:
@@ -172,9 +166,7 @@ def test_zeitraumwechsel_aendert_summe_f_auf_01(
     expect(desktop_page.get_by_test_id("orders-sum")).to_contain_text(_format_amount(sum90))
 
 
-def test_ohne_auftraege_fester_klartext_f_auf_05(
-    e2e_server, desktop_page: Page, demo_data: list[int]
-) -> None:
+def test_ohne_auftraege_fester_klartext_f_auf_05(e2e_server, desktop_page: Page, demo_data: list[int]) -> None:
     """Ein FinTS-Konto ohne Auftraege zeigt den festen Klartext (F-AUF-05)."""
 
     with httpx.Client(base_url=e2e_server.base_url, timeout=30.0) as client:
@@ -186,9 +178,7 @@ def test_ohne_auftraege_fester_klartext_f_auf_05(
     expect(desktop_page.get_by_test_id("orders-unavailable")).to_contain_text(UNAVAILABLE_TEXT)
 
 
-def test_datei_konto_ohne_bereich_f_auf_05(
-    e2e_server, desktop_page: Page, demo_data: list[int]
-) -> None:
+def test_datei_konto_ohne_bereich_f_auf_05(e2e_server, desktop_page: Page, demo_data: list[int]) -> None:
     """Ein Datei-Konto hat keinen Auftragsbereich (F-AUF-05)."""
 
     with httpx.Client(base_url=e2e_server.base_url, timeout=30.0) as client:
@@ -201,9 +191,7 @@ def test_datei_konto_ohne_bereich_f_auf_05(
     expect(desktop_page.get_by_test_id("orders-list")).to_have_count(0)
 
 
-def test_klick_zeigt_detail_ohne_bearbeiten_f_auf_03(
-    e2e_server, desktop_page: Page, demo_data: list[int]
-) -> None:
+def test_klick_zeigt_detail_ohne_bearbeiten_f_auf_03(e2e_server, desktop_page: Page, demo_data: list[int]) -> None:
     """Ein Klick zeigt die Details im Detailbereich, nur lesend (F-AUF-03)."""
 
     with httpx.Client(base_url=e2e_server.base_url, timeout=30.0) as client:

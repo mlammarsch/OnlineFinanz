@@ -117,9 +117,7 @@ def test_gruppenkopf_gestapelte_icons_name_summe_und_kontenzahl(
     expect(desktop_page.get_by_test_id("group-avatar")).to_have_count(2)
 
 
-def test_zeilen_beider_konten_tragen_kontokennzeichnung(
-    e2e_server, desktop_page: Page, demo_data: list[int]
-) -> None:
+def test_zeilen_beider_konten_tragen_kontokennzeichnung(e2e_server, desktop_page: Page, demo_data: list[int]) -> None:
     """Zeilen beider Konten erscheinen mit ihrer Kontokennzeichnung (F-BUC-05)."""
 
     assert demo_data
@@ -143,26 +141,20 @@ def test_zeilen_beider_konten_tragen_kontokennzeichnung(
         assert row_labels.first.inner_text().strip() != ""
 
 
-def test_tagessaldo_der_ersten_tagesgruppe_laut_api(
-    e2e_server, desktop_page: Page, demo_data: list[int]
-) -> None:
+def test_tagessaldo_der_ersten_tagesgruppe_laut_api(e2e_server, desktop_page: Page, demo_data: list[int]) -> None:
     """Der Tagessaldo der ersten Tagesgruppe stimmt mit der API ueberein (F-BUC-03)."""
 
     assert demo_data
     with httpx.Client(base_url=e2e_server.base_url, timeout=30.0) as client:
         group_id, _ = _create_two_account_group(client)
-        first_day = client.get(
-            f"/api/groups/{group_id}/transactions", params={"period": "all"}
-        ).json()["days"][0]
+        first_day = client.get(f"/api/groups/{group_id}/transactions", params={"period": "all"}).json()["days"][0]
 
     desktop_page.goto(f"{e2e_server.base_url}/gruppen/{group_id}", wait_until="load")
 
     day = desktop_page.get_by_test_id("day-group").first
     expect(day).to_be_visible()
     expect(day.get_by_test_id("day-date")).to_have_text(_format_date(first_day["day"]))
-    expect(day.get_by_test_id("day-balance")).to_have_text(
-        _format_amount(int(first_day["balance_end_cents"]), "EUR")
-    )
+    expect(day.get_by_test_id("day-balance")).to_have_text(_format_amount(int(first_day["balance_end_cents"]), "EUR"))
 
 
 def test_klick_auf_zeile_navigiert_zur_gruppen_detailroute(

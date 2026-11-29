@@ -89,9 +89,7 @@ def test_stapel_schritte_sind_eigene_verlaufseintraege_f_mob_05(
     expect(mobile_page).to_have_url(re.compile(re.escape(e2e_server.base_url) + r"/$"))
 
 
-def test_zurueck_schaltflaeche_oben_links_f_mob_05(
-    e2e_server, mobile_page: Page, demo_data: list[int]
-) -> None:
+def test_zurueck_schaltflaeche_oben_links_f_mob_05(e2e_server, mobile_page: Page, demo_data: list[int]) -> None:
     """Die Zurueck-Schaltflaeche oben links popt den Stapel (F-MOB-05)."""
 
     account_id = demo_data[0]
@@ -105,9 +103,7 @@ def test_zurueck_schaltflaeche_oben_links_f_mob_05(
     expect(mobile_page).to_have_url(re.compile(rf"/konten/{account_id}$"))
 
 
-def test_stapel_slide_richtung_f_mob_05(
-    e2e_server, mobile_page: Page, demo_data: list[int]
-) -> None:
+def test_stapel_slide_richtung_f_mob_05(e2e_server, mobile_page: Page, demo_data: list[int]) -> None:
     """Der Stapel ist einspaltig und fahert beim Vorwaertsschritt ein (F-MOB-05)."""
 
     account_id = demo_data[0]
@@ -126,9 +122,7 @@ def test_stapel_slide_richtung_f_mob_05(
     expect(mobile_page).to_have_url(re.compile(rf"/konten/{account_id}$"))
 
 
-def test_randwisch_vom_linken_rand_f_mob_05(
-    e2e_server, mobile_page: Page, demo_data: list[int]
-) -> None:
+def test_randwisch_vom_linken_rand_f_mob_05(e2e_server, mobile_page: Page, demo_data: list[int]) -> None:
     """Ein Wisch vom linken Rand loest die Zurueck-Navigation aus (F-MOB-05)."""
 
     account_id = demo_data[0]
@@ -155,9 +149,7 @@ def test_randwisch_ausserhalb_der_zone_loest_nicht_aus_f_mob_05(
     assert mobile_page.url == before_url
 
 
-def test_sichere_bereiche_kopf_und_listenende_f_mob_12(
-    e2e_server, mobile_page: Page, demo_data: list[int]
-) -> None:
+def test_sichere_bereiche_kopf_und_listenende_f_mob_12(e2e_server, mobile_page: Page, demo_data: list[int]) -> None:
     """Kopf und Listenende beruecksichtigen die sicheren Bereiche (F-MOB-12)."""
 
     _open_account(mobile_page, e2e_server.base_url, demo_data[0])

@@ -2,6 +2,247 @@
 
 ## Next actions
 
+- **T-140 abgeschlossen (M5-Abnahme und Aufraeumen; Risiko medium; letzter M5-Task).** Claim per `python hx.py task-set finanzuebersicht T-140 running`. Der Abnahmeplan lief Block fuer Block gruen: `m3` 273 s, `roundtrip` 3 s, `perf` 33 s, `concurrency` 35 s, `api-e2e` 98 s, `frontend` 28 s, `e2e` 177 s (je < 300 s); zusaetzlich `validate.py m5` monolithisch 673 s. T-118 und T-127 waren noch `running` und wurden finalisiert - T-140 ist damit der einzige nicht-terminale Task. Behobene Aufraeum-Befunde: (1) `m0: hx.py status` brach auf cp1252 ab, weil die Improve-Queue selbst das Zeichen U+2716 enthielt; Zitat in `improve.md` jetzt ASCII, `hx.py status` = Exit 0. (2) axe-core "list" (serious) auf `/`: die mit T-127 integrierte `GroupCard` rendert `<a>` direkt im `<ul>`; jedes Mitglied in `<li>` gekapselt (`frontend/src/features/accounts/GroupCard.tsx`). (3) Formatdrift in vier M5-E2E-Dateien behoben. (4) `e2e`-Block dauerte 401 s (> Harness-VERIFY_TIMEOUT 300 s): `check_e2e` faehrt die 70 Tests jetzt in drei parallelen Gruppen (vorab ein sequenzieller Warmlauf fuer den einmaligen Frontend-Bau), 177 s, Standardbibliothek, `test_validate_stage_m5.py` gruen. `test_requirement_refs.py` um M5-IDs und Frontend-Vitest-Quellen erweitert; neuer Guard-Test `tests/unit/test_frontend_review_guard.py` (F-DES-07/09, keine Fremdanfragen). `.vscode/launch.json` um "Frontend (npm run dev)" (N-OPS-01). Review-Checkliste gruen (keine Secrets, kein rohes SQL, keine Kategorien/Ueberweisungen, read-only FinTS, Token-/Touch-Regeln, `require_user`). SPEC.md unveraendert. Evidenz: `artifacts/T-140-abnahme.md` und `artifacts/T-140-*.txt`. Naechster Schritt: unabhaengige verifier-Pruefung (Risiko medium), danach `weiter mit M6`; Merge nach `main` nur nach `task-approve`.
+
+- **T-138 abgeschlossen (M5 Welle 8, E2E Desktop Fachablauf + Layout 3/2/1 Spalten;
+  F-UI-01..07, F-BUC-*, F-DET-01, F-AUF-01..03; Risiko medium).** Claim gezielt per
+  `python hx.py task-set finanzuebersicht T-138 running`. Nur Testcode, keine
+  Produktionsdatei geaendert: `tests/e2e/test_m5_desktop_flow.py` (4 Tests).
+  Abgedeckt: kompletter Desktop-Ablauf leere DB -> Startseite -> Demo laden ->
+  Konto -> Kopf/Vormerkungen/Tagesgruppen (F-BUC-01..03) -> Auftragsbereich
+  aufklappen (F-AUF-01/02) -> Buchung oeffnen + Notiz speichern (F-DET-01) ->
+  "geprueft" in der Zeile setzen (F-BUC-04/F-ABS-01/F-CON-01) -> zweiter Kontext
+  sieht die Aenderung per SSE ohne Neuladen und ohne zweite Verbindung (F-UI-07)
+  -> Gruppenansicht (F-BUC-05); Layout-Pruefung 1440/1024/700 px = 3/2/1 Spalten
+  (F-UI-03); Hell/Dunkel + Neuladen (F-UI-02) mit Bildschirmfotos
+  `artifacts/M5-desktop-{light,dark}.png`; deutsche Formate (F-UI-04). Alle
+  bestehenden Bausteine wiederverwendet (T-122-Fixture inkl. Waechter, T-126 SSE,
+  T-131 vorgemerkte Zeilen als stabile Zeilen, T-132 Marker, T-134 Gruppe,
+  T-135 Auftraege, T-136 Leerzustand); keine M6/M7-Funktion.
+  **Verifikation** (Plan, Exit 0): `uv run pytest tests/e2e/test_m5_desktop_flow.py
+  -m e2e -q` = **4 passed** (19,58 s, < 120 s); keine fremden Anfragen/Konsolen-
+  fehler. Evidenz `artifacts/T-138-build.md`, `T-138-e2e.txt`,
+  `T-138-verify-1795972307.json`; Commit `a427c7b`. **Befund (nicht behoben):**
+  Die anklickbare Kontenliste (T-127) liegt nicht in `m5/develop`, daher laeuft
+  "Konto waehlen" ueber die Kontoroute `/konten/{id}` (Konto "Demo Girokonto" per
+  `GET /api/accounts`). Nach dem T-127-Merge den Schritt auf einen Klick auf die
+  Kontokarte umstellen. **Offen:** Risiko medium - unabhaengige `verifier`-Pruefung
+  auf dem committeten Stand; kein Push. `improve.md` traegt den T-138-Eintrag
+  uncommitted (Fremd-Scope); `status.md`/`queues.md`/`events.jsonl` unangetastet.
+
+- **T-135 umgesetzt (M5 Welle 8, Bereich Termin- und Dauerauftraege mit Vorschau
+  und Detail: F-AUF-01..03, F-AUF-05; Risiko low).** Claim gezielt per
+  `task-set finanzuebersicht T-135 running`. Neu: `features/orders/ordersSettings.ts`
+  (Zeitraum 30/60/90 als reine Anzeige-Einstellung in `localStorage`, F-AUF-01),
+  `features/orders/useStandingOrders.ts` (`GET /api/accounts/{id}/standing-orders`,
+  nur Lesen, F-AUF-03), `features/orders/ordersSettings.test.ts`,
+  `tests/e2e/test_orders_section.py` (6 Tests). Gefuellt:
+  `features/orders/OrdersSection.tsx` (zugeklappter Kopf je FinTS-Konto mit immer
+  sichtbarem Zeitraum, negativer Summe in Klammern und erwartetem Saldo aus
+  `projection`; AdaptiveMenu-Zeitraumwahl; aufgeklappt Stand mit Zeitstempel
+  F-AUF-04 und Liste mit Empfaenger/IBAN/Zweck/Betrag/Art/Intervall/naechster,
+  erster, letzter Ausfuehrung, Server-Sortierung; `unavailable` fester Klartext;
+  Datei-Konto ohne Bereich) und `features/orders/OrderDetail.tsx` (Detailbereich,
+  nur lesend). Integration fuer F-AUF-03: neue Route
+  `/konten/:accountId/auftrag/:orderId` in `app/router.tsx`, Rendern in
+  `routes/DetailPane.tsx`; `api/types.ts` um `first_execution`/`last_execution`
+  ergaenzt (DTO aus T-118). **Verifikation** (Plan, Exit 0):
+  `python scripts/validate.py frontend` (lint/typecheck/13 Vitest-Dateien 96 Tests/
+  build) und `uv run pytest tests/e2e/test_orders_section.py -m e2e -q` = 6 passed.
+  Ergaenzend E2E-Regression 25 + 19 passed. Evidenz `artifacts/T-135-build.md`.
+  **Wichtig/Vorbedingung:** der Arbeitsbaum trug einen *nicht verifizierten*
+  T-118-Zwischenstand (positiv zaehlende Summe, nicht portable Sortierung; 3
+  T-118-Unit-Tests rot). Per Blob-Hash auf den verifizierten Stand `8c8e4a1`
+  ausgerichtet (`backend/finue/api/standing_orders.py`,
+  `backend/finue/services/standing_orders.py`,
+  `tests/unit/test_standing_order_projection.py`); diese drei Dateien sind
+  **absichtlich nicht Teil des T-135-Commits** und bleiben uncommitted, bis T-118
+  gemergt ist. **Offen:** T-118 (8c8e4a1) ist nicht in `m5/develop`; der Bereich
+  baut daher auf einem fremden, noch nicht gemergten Stand.
+
+- **T-137 umgesetzt (M5 Welle 8, Touch-Navigation: Stapel mit Slide, Wischen vom
+  linken Rand, Zurueck-Taste, sichere Bereiche; F-MOB-05, F-MOB-12, Risiko low).**
+  Claim gezielt per `task-set finanzuebersicht T-137 running`. Neu/geaendert:
+  `frontend/src/app/StackNavigator.tsx` (neu; unter 768 px einspaltiger Stapel:
+  Container je Verlaufseintrag (`location.key`) neu mit `@starting-style`-Slide
+  150-250 ms ueber `--duration-slow`/`--ease-standard`, `motion-reduce` schaltet
+  ab; Richtung `stackDirection` = `POP` -> `back`, sonst `forward`; Randwisch als
+  reine Funktionen `isInEdgeZone`/`shouldNavigateBack`, Startzone 24 px, Schwelle
+  48 px, Wisch vom Typ `touch` loest `navigate(-1)` aus; erster Eintrag ohne
+  Animation), `frontend/src/app/router.tsx` (`<StackNavigator>` um die Bereiche;
+  Kopf mit `env(safe-area-inset-*)` oben/links/rechts, F-MOB-12;
+  Zurueck-Schaltflaeche `data-testid="stack-back"` geht im Verlauf zurueck, sonst
+  Elternbereich), `frontend/src/features/transactions/TransactionList.tsx`
+  (Listenende-Abstand `env(safe-area-inset-bottom)`),
+  `frontend/src/app/StackNavigator.test.ts` (neu; reine Wischlogik +
+  Richtungszuordnung), `tests/e2e/test_touch_navigation.py` (neu; 6 Tests Mobil
+  390x844 mit Touch: eigene Verlaufseintraege, Browser-Zurueck,
+  Zurueck-Schaltflaeche, Vorwaerts-Slide, Randwisch, Wisch ausserhalb der Zone,
+  sichere Bereiche). Keine M7-Wischaktionen, kein Auswahlmodus. **Verifikation**
+  (Plan, Exit 0): `python scripts/validate.py frontend` (lint/typecheck/Vitest
+  12 Dateien/91 Tests/build). Ergaenzend: `uv run pytest
+  tests/e2e/test_touch_navigation.py -m e2e -q` = 6 passed (26,0 s); `python
+  scripts/validate.py e2e` = 44 passed (160 s, keine Regression). Evidenz
+  `artifacts/T-137-build.md`. **Offen:** Risiko low, kein separater `verifier`;
+  kein Push. Die Richtung `back` ist als reine Funktion getestet (im UI-Test ist
+  der zurueckliegende Eintrag der erste).
+
+- **T-133 abgeschlossen (M5 Welle 8, Design-Pruefungen F-DES-11: axe-core AA,
+  Inter lokal, Radien, Fokusrahmen, keine fremden Anfragen, Bildschirmfotos;
+  Risiko low).** Claim gezielt per `task-set finanzuebersicht T-133 running`.
+  Neu: `tests/e2e/test_design_checks.py` (4 Tests) - fuer **Hell und Dunkel** je
+  auf `/design` und auf `/` (mit `demo_data`) axe-core aus
+  `frontend/node_modules/axe-core/axe.min.js` per `add_script_tag` (Regeln
+  `wcag2a`/`wcag2aa`/`wcag21aa`/`wcag22aa`, **0 Verstoesse**), `document.fonts`
+  enthaelt geladenes `Inter Variable`, die Schriftantwort ist same-origin und
+  WOFF2, jede Anfrage same-origin; auf `/design` zusaetzlich berechneter
+  `border-radius` Karte = `16px` / Schaltflaeche = `12px` ueber `data-testid`,
+  sichtbarer Fokusrahmen nach `Tab` (`:focus-visible` mit Schatten) und
+  Bildschirmfotos nach `artifacts/M5-design-light.png`/`-dark.png`.
+  `frontend/src/routes/DesignPage.tsx`: zwei `data-testid`-Haken
+  (`design-card`, `design-button`) in der Katalog-Anzeige - der DoD verlangt die
+  Radienpruefung "ueber data-testid". **Keine** `tokens.css`-Kontrastaenderung
+  noetig (axe-core meldet 0 Verstoesse; die rechnerischen AA-Werte bleiben).
+  Interpretation der DoD-Zeile: Radien/Fokus auf `/design` (einzige Flaeche mit
+  den Komponenten + `data-testid`), axe/Inter/same-origin auf beiden Seiten in
+  Hell und Dunkel. **Verifikation** (Plan, Exit 0):
+  `uv run pytest tests/e2e/test_design_checks.py -m e2e -q` = **4 passed**
+  (23,83 s) und `python scripts/validate.py frontend` = bestanden
+  (lint/typecheck/Vitest 12 Dateien/90 Tests/build; `vite build` bundelt nur
+  `inter-latin-wght-normal`/`inter-latin-ext-wght-normal`, F-DES-01).
+  Commits `b3cd9f3` (Code+Test+Fotos). **Fremdbefund geteilter Arbeitsbaum:**
+  `python scripts/validate.py frontend` war zwischenzeitlich rot **nur** durch
+  die unfertige T-137-Datei `frontend/src/app/StackNavigator.tsx`
+  (ESLint `react-hooks/refs`); T-137 hat den Lint vor dem Abschluss behoben,
+  danach war der Block gruen. Eigene Datei-Lint (`npx eslint
+  src/routes/DesignPage.tsx`) Exit 0. **Offen:** Risiko low, kein separater
+  Verifier; kein Push. Fremde Welle-Arbeit (T-137 `app/StackNavigator*`,
+  `app/router.tsx`, `features/transactions/TransactionList.tsx`, T-118
+  `standing_order*`/Migration 0006) unangetastet.
+
+- **T-136 umgesetzt (M5 Welle 7, Leerzustaende: Startseite ohne Konten, Konto
+  ohne Buchungen, Gruppe ohne Konten; F-UI-05/06, Risiko low).** Claim gezielt
+  per `task-set finanzuebersicht T-136 running`. Neu/geaendert:
+  `frontend/src/features/empty/StartPage.tsx` (neu; drei grosse Aktionen aus
+  F-UI-05 - FinTS `/einrichten/fints`, Offline `/einrichten/offline`, Restore
+  `/wiederherstellen` - und nur bei `dev_mode` "Demo-Daten laden" mit
+  `POST /api/dev/demo`, danach `accounts.root`/`appInfo` neu laden),
+  `frontend/src/features/empty/EmptyTransactions.tsx` (gefuellt: Konto ohne
+  Buchungen mit Text-Hinweis, Gruppe ohne Konten eigener Hinweis ueber die
+  Kontenzahl aus `GET /api/groups`; keine toten Schaltflaechen, F-UI-06),
+  `frontend/src/routes/AccountsPane.tsx` (liest `GET /api/app-info`; bei
+  `has_accounts === false` Startseite, sonst Platzhalter),
+  `tests/e2e/test_empty_states.py` (5 Tests). **Verifikation** (Plan, Exit 0):
+  `python scripts/validate.py frontend` (lint/typecheck/Vitest 85/build) und
+  `uv run pytest tests/e2e/test_empty_states.py -m e2e -q` = 5 passed
+  (25,8 s). **Integration (T-127):** T-127 ersetzt `AccountsPane` durch die
+  Kontenliste; den Zweig "keine Konten -> `StartPage`" beim Zusammenfuehren vor
+  die Liste setzen, die Startseite selbst bleibt unveraendert nutzbar.
+  **Attribution:** In der gemeinsamen Welle hat der parallele T-134-Commit
+  `6d3c26d` meine T-136-Dateien einmal mitcommittet (danach von T-134 wieder
+  entfernt, `d06f0fc`); die gueltigen Commits sind `47da83e` (Code+Test) und
+  `23f9efc` (Task+Evidenz). Evidenz `artifacts/T-136-build.md`,
+  `T-136-verify-1795962721.json`. **Offen:** Risiko low, kein separater
+  `verifier`; kein Push. Fremde Welle-Arbeit (T-118/T-134, `SPEC.md`,
+  `status.md`/`queues.md`/`events.jsonl`) unangetastet.
+
+- **T-134 umgesetzt (M5 Welle 7, Gruppenansicht mit Kontokennzeichnung je Zeile:
+  F-BUC-05, Gate T-127/T-129/T-131; Risiko low).** Claim gezielt per
+  `task-set finanzuebersicht T-134 running`. Neue/geaenderte Dateien:
+  `frontend/src/features/transactions/TransactionsHeader.tsx` (Gruppenkopf:
+  gestapelte Bankkennzeichen der Mitglieder, Gruppenname, Kontenzahl,
+  Gruppensumme; die Mitgliedskennzeichen kommen aus `GET /api/groups` ueber den
+  vorhandenen Query-Key `queryKeys.groups.list()`, weil der Kopf der
+  Buchungsliste nur den Gruppenbezug traegt - so invalidieren die SSE-Ereignisse
+  F-UI-07 dieselbe Ressource) und neu `tests/e2e/test_group_view.py` (4 Tests:
+  Gruppenkopf mit gestapelten Icons, Name, Summe, "2 Konten"; Zeilen beider
+  Konten mit Kennzeichnung; Tagessaldo der ersten Tagesgruppe laut API; Klick
+  auf eine Zeile oeffnet `/gruppen/{id}/buchung/{id}`). Die Scope-Auswahl aus der
+  Route (`TransactionsPane`) und die Kontokennzeichnung je Zeile
+  (`showAccountName`) lagen bereits aus T-129 vor. Der Test legt ueber die API
+  eine Gruppe mit genau zwei Demo-Konten an (F-KTO-03), damit beide Konten in der
+  Liste erscheinen.
+  **Verifikation** (`python scripts/validate.py frontend`, Exit 0):
+  lint/typecheck/Vitest/build. Fokus
+  `uv run pytest tests/e2e/test_group_view.py -m e2e -q` = **4 passed** (28,75 s);
+  Regression `uv run pytest tests/e2e/test_transactions_pane.py -m e2e -q` =
+  **6 passed** (31,34 s). Evidenz `artifacts/T-134-frontend.txt`,
+  `T-134-e2e.txt`, `T-134-e2e-regression.txt`. **Hinweis:** T-127 liegt noch
+  ungemerged auf `m5/t127-builder-fresh` (nicht in `m5/develop`); der Kopf holt
+  die Kennzeichen daher selbststaendig ueber den gemeinsamen Query-Key, ohne die
+  T-127-Komponenten zu importieren (kein Fremd-Scope beruehrt).
+  `handoff.md`/`improve.md`/`status.md` tragen fremde, unfertige Welle-Eintraege
+  und werden bewusst nicht committet. **Offen:** Risiko low - kein separater
+  Verifier; kein Push.
+
+- **T-132 umgesetzt (M5 Welle 6, Marker "geprueft"/"abgestimmt" direkt in der
+  Buchungszeile: F-BUC-04 Desktop, F-ABS-01/02, F-CON-01, Gate T-126; Risiko
+  medium).** Claim gezielt per `task-set finanzuebersicht T-132 running`. Neu:
+  `frontend/src/features/transactions/RowMarkers.tsx` - die Marker sind
+  Schaltflaechen mit `aria-pressed`/`aria-label`; der Zielwert stammt aus dem
+  bestaetigten Stand (Setz-Semantik, kein Umschalten), die Anzeige folgt sofort
+  (optimistisch) und nimmt bei Fehler zurueck; "Abgestimmt" ist bei Vormerkung
+  gesperrt; im Touch-Modus 48 px; der Notiz-Marker bleibt reine Anzeige.
+  `TransactionRow.tsx` nutzt `RowMarkers` und traegt `data-transaction-id`.
+  **Integration:** Der neue `aria-label="Geprueft"/"Abgestimmt"` der Zeilenmarker
+  brach den committeten T-130-Test `test_detail_pane.py` (Playwright strict-mode,
+  30 Treffer); er wurde minimal auf den Detailbereich gescoped
+  (`get_by_role("region", name="Details")`), wie von T-131 erbeten - ohne
+  Aenderung an der Fachlogik. **Verifikation** (`python scripts/validate.py
+  frontend`, Exit 0): lint/typecheck/Vitest/build. Fokus
+  `uv run pytest tests/e2e/test_row_markers.py -m e2e -q` = **5 passed**
+  (setzen/zuruecksetzen, Doppelklick mit eindeutigem Endzustand, Aenderung im
+  zweiten Browsersitzung ueber SSE ohne Reload, 422 bei Vormerkung, Touch >= 48
+  px). Planweiter Block `python scripts/validate.py e2e` = **25 passed** (gruen;
+  die zuvor fremdverursachten 3 roten Tests sind weg). Evidenz
+  `artifacts/T-132-frontend.txt`, `T-132-e2e.txt`, `T-132-e2e-block.txt`.
+  **Hinweis Arbeitsbaum:** Die virtualisierte Liste (T-131) stellt beim
+  Umschalten die gerenderten Zeilen neu zusammen; eine per
+  `data-transaction-id` adressierte *gebuchte* Zeile kann dabei aus dem DOM
+  fallen. Der Interaktions-Test nutzt deshalb die stabilen Vormerkungszeilen
+  (dort ist "geprueft" erlaubt, nur "abgestimmt" gesperrt). `handoff.md` und
+  `improve.md` tragen fremde, unfertige Welle-6-Eintraege und wurden bewusst
+  nicht committet (Fremd-Scope). **Offen:** Medium-Risiko - unabhaengige
+  `verifier`-Pruefung; kein Push.
+
+- **T-126 abgeschlossen (M5 Welle 5, SSE-Anbindung im Frontend: Ereignisse
+  invalidieren Abfragen, Wiederverbindung mit Last-Event-ID, Tab-Rueckkehr/resync;
+  F-UI-07, F-CON-04, Risiko medium).** Claim gezielt per
+  `task-set finanzuebersicht T-126 running`. Neu: `frontend/src/api/events.ts`
+  (reine Funktion `eventToQueryKeys(type, payload)` fuer alle Ereignisarten;
+  `resync` und unbekannte Typen laden alles neu), `frontend/src/hooks/useServerEvents.ts`
+  (`EventSource` auf `/api/events`; Invalidierung per Query-Client; Wiederverbindung
+  ueber den Browser-Standard der `EventSource` mit `Last-Event-ID` - die Quelle wird
+  bei Fehlern bewusst nicht geschlossen und nichts auf der Konsole protokolliert;
+  Rueckfall-Neuladen bei `visibilitychange`/`online`; reine Helfer `parseSseEvent`,
+  `invalidateForEvent`), `frontend/src/app/providers.tsx` (ServerEventsBridge haengt
+  den Hook im QueryClientProvider ein - einzige Aenderung dort),
+  `frontend/src/api/events.test.ts` (Vitest je Ereignisart + Helfer),
+  `frontend/src/hooks/useServerEvents.test.ts` (fokussierter Hook-Test ohne DOM:
+  Abonnement, Invalidierung, `resync`, Rueckfall `visibilitychange`/`online`,
+  Aufraeumen; die Verdrahtung liegt dafuer in der injizierbaren Funktion
+  `connectServerEvents`), `tests/e2e/test_sse_ui.py` (zwei Sitzungen; nach dem
+  Verifier-FAIL **korrigiert**: vor dem Ausloesen wird auf einen neuen Refetch
+  `GET /api/accounts/{id}/transactions` der aktiven Buchungsliste gewartet, danach
+  belegt: neue Liste-Anfrage, kein Reload, keine zweite `/api/events`-Verbindung,
+  eine `geprueft`-Marke mehr). `sync.tan_*` nur als Invalidierung (TAN-Dialog M6).
+  **Verifikation** (`python scripts/validate.py frontend`, Exit 0):
+  lint/typecheck/Vitest/build; Vitest **10 Dateien, 82 Tests**. E2E-Fokus
+  `uv run pytest tests/e2e/test_sse_ui.py -m e2e -q` = **2 passed**;
+  `python scripts/validate.py e2e` = **17 gesammelt, 17 passed** (bestanden).
+  **Negativkontrolle:** mit entferntem `<ServerEventsBridge />` schlagen beide
+  E2E-Tests fehl (Timeout) - der Nachweis ist sensitiv fuer die SSE-Verdrahtung.
+  Evidenz `artifacts/T-126-build.md` und `T-126-verify-1795960019.json`; Commits
+  `b2e8033` (Code), `55c78b9` (task-done) und `9e1adf1` (korrigierter Nachweis,
+  Hook-Test, Evidenz). **Randbefunde** (in `improve.md`): nur die Namen aus
+  `SSE_EVENT_TYPES` werden abonniert (unbekanntes benanntes Ereignis erreicht den
+  Hook nicht); bei HTTP-Fehlerstatus schliesst der Browser die `EventSource`
+  endgueltig (kein Auto-Reconnect) - getragen von der Rueckfall-Regel, fuer M10
+  pruefen. **Offen:** Medium-Risiko - unabhaengige `verifier`-Pruefung auf dem
+  committeten Stand `9e1adf1`. Kein Push. Das Umschalten der Marke in der Zeile
+  selbst folgt mit T-132. Fremde Welle-Arbeit (T-118/T-127/T-130,
+  `handoff.md`/`improve.md`/`status.md`/`events.jsonl`) unangetastet.
+
 - **T-130 umgesetzt (M5 Welle 5, Detailbereich Einzelbuchung: Notiz, geprueft,
   abgestimmt, Konfliktverhalten; F-DET-01, F-ABS-01/02, F-CON-01/02, Risiko
   medium).** Claim gezielt per `task-set finanzuebersicht T-130 running`.
@@ -557,14 +798,14 @@
   im Arbeitsspeicher, uebersetzt Registry-Statuswechsel in `sync.status`/`sync.tan_required`/`sync.tan_answered`
   (nur IDs + Status, nie Challenge-Text/TAN/PIN), traegt den periodischen 5-Minuten-Waechter und die testbare
   Einzelpruefung `check_timeouts`), `backend/finue/api/sync.py` (`POST /api/sync` Batch mit optionalem
-  `bank_access_id` → 202 mit Job-IDs; `POST /api/accounts/{id}/sync`; `GET /api/sync/jobs/{job_id}` mit Status,
-  Kontoresultats sowie `challenge`/`tan_kind`; `POST .../tan` → zweite Antwort 409 mit `current`;
+  `bank_access_id` -> 202 mit Job-IDs; `POST /api/accounts/{id}/sync`; `GET /api/sync/jobs/{job_id}` mit Status,
+  Kontoresultats sowie `challenge`/`tan_kind`; `POST .../tan` -> zweite Antwort 409 mit `current`;
   `POST .../approve-poll`; `POST .../cancel`; `GET /api/sync/runs` paginiert/filterbar), `services/sync_service.py`
   (Naht `claim_sync` + `start_claimed_sync`; `start_sync` unveraendert auf beiden aufgebaut), `api/container.py`
   (`sync_service`/`sync_runner` im Container/Singleton in `app.state`), `main.py` (`create_app(...,
   sync_client_factory)` fuer Tests, Start/Stop des Waechters), `api/routes.py` (Sync-Router),
-  `api/imports.py` (`_run_dto` → oeffentlich `run_view` fuer Wiederverwendung). PIN bei `store_pin=false` nur im
-  Request-Body und im RAM, fehlt sie → synchroner 422; keine PIN/TAN in Antwort, Log oder Ereignis. `GET
+  `api/imports.py` (`_run_dto` -> oeffentlich `run_view` fuer Wiederverwendung). PIN bei `store_pin=false` nur im
+  Request-Body und im RAM, fehlt sie -> synchroner 422; keine PIN/TAN in Antwort, Log oder Ereignis. `GET
   /api/sync/runs` nutzt die vorhandene `kind=sync`-Protokollzeile. Evidenz: Verifikationsplan
   `uv run pytest tests/unit/test_sync_api.py tests/unit/test_sync_session_release.py tests/unit/test_api_contract.py -q`
   = 34 passed; `uv run pytest -m integration tests/integration -q` = 17 passed/1 deselected; Zusatz
@@ -1079,6 +1320,43 @@
 - M3 Task 1: Machbarkeitspruefung F-AUF-07. `init_tan_response` und Codes fuer falsche PIN/Sperre belegen.
 - M5: `uv run playwright install chromium`.
 
+## M6-Anschlusspunkte (aus M5, G-006 -> G-007)
+
+M6 baut die Frontend-Interaktion auf dem M5-Grundlayout. In M5 bewusst **nicht**
+gebaut (nur Nahtstellen, keine toten Schaltflaechen); Start mit `weiter mit M6`,
+Taskplan dann in `plan.md`. Anforderungsbereich M6: F-SEL-*, F-DET-02,
+F-ABS-02..04, F-SUC-*, F-SYN-04/10, F-IMP-01, F-EXP-01..05, F-CON-02..04.
+
+1. **Auswahl mit Summe und Batch (F-SEL-*, F-BUC-04, F-ABS-02..04, F-CON-03).**
+   Die Zeilen-Checkbox ist in M5 nur gerendert und haelt lokalen Zustand
+   (`frontend/src/features/transactions/TransactionRow.tsx`); die Auswahlleiste
+   mit Summe und die Batch-Aktion folgen in M6. Der Batch-Endpunkt liegt bereit
+   (`POST /api/transactions/batch`, T-110; `BatchOutcome` in
+   `backend/finue/api/conventions.py`). Offener Punkt aus M4: die Auswahl sollte
+   die geladenen `versions` mitschicken, damit F-CON-02 auch im Batch greift
+   (Improve-Eintrag T-110).
+2. **Suche und Filter (F-SUC-*, F-BUC-*, F-CON-02).** Suchfeld, Zeitraum-,
+   Sortier- und Abstimmungsfilter sind nicht in M5. Die API liegt vor:
+   `GET /api/search`, `GET /api/accounts/{id}/transactions` und
+   `GET /api/groups/{id}/transactions` mit `TransactionQuery` (T-092/T-093,
+   Keyset-Pagination). Query-Keys in `frontend/src/api/keys.ts`; die
+   Suchspalte ist seit T-087 gefuellt.
+3. **Sync-UI und TAN-Dialog (F-SYN-04/10, F-UI-07).** Kein Sync-Symbol, kein
+   TAN-Dialog in M5. Die Naht liegt bereit: die SSE-Ereignisse `sync.status`,
+   `sync.tan_required`, `sync.tan_answered` werden in `frontend/src/api/events.ts`
+   bereits abonniert, aber nur zur Invalidierung (kein Dialog). Die TAN-Challenge
+   holt die UI ueber `GET /api/sync/jobs/{job_id}` (nicht im Ereignis, D3/N-SEC-02);
+   Sync-Anstoss `POST /api/sync` bzw. `POST /api/accounts/{id}/sync`, TAN-Antwort
+   `POST /api/sync/jobs/{job_id}/tan`. Improve-Eintrag T-112: PIN-Bedarf je
+   Zugang vorab klaeren.
+4. **Konfliktdialog mit beiden Staenden (F-CON-02).** In M5 meldet ein 409 nur
+   "Wurde zwischenzeitlich geaendert" und laedt den Datensatz neu (Setz-Semantik).
+   Die Naht liegt bereit: `ConflictError` traegt den aktuellen Stand im Feld
+   `current` (`frontend/src/api/client.ts`), die Mutationen legen ihn in den
+   Cache (`frontend/src/features/transactions/mutations.ts`); der Dialog mit
+   beiden Staenden folgt in M6 (`NoteEditor`/`TransactionDetail` verweisen
+   darauf).
+
 ## Blockers
 
 - Keine fuer M1. Docker-Engine laeuft nicht, erst fuer M10 noetig.
@@ -1110,3 +1388,5 @@
 
 
 - **T-091 (builder) umgesetzt: FinTS-Anlage-Assistent im Backend (F-KTO-05a, F-SYN-05, N-SEC-01..03).** Neuer Service `backend/finue/services/fints_wizard.py` (BLZ-Lookup, IO-freie Uebersetzung SEPA/HIUPD/HITANS -> Anzeige, Konto-Anlage ohne Doppel-IBAN) und Router `backend/finue/api/bank_accesses.py` (`GET /api/banks/lookup`, `POST /api/bank-accesses`, `PATCH /api/bank-accesses/{id}`, `POST /api/bank-accesses/{id}/discover`, `POST /api/bank-accesses/{id}/accounts`). Der Kontenabruf nutzt die Sync-Naht: `SyncService.start_discovery`/`start_claimed_discovery` mit neuem `RunKind="discover"` (Registry-Sperre je Zugang, TAN-Pause/Resume ueber die T-099-Job-Endpunkte, kein ImportRun-Protokoll), Ergebnis im Job-Feld `discovery`; `fints_client`/`fints_types` um die lesenden Operationen `get_information`/`get_tan_mechanisms` erweitert (Read-only-Guard gruen). Fake-Fixtures um `get_information`/`get_tan_mechanisms` und `accounts_outcome` erweitert. Tests `tests/unit/test_fints_wizard.py` (13: ohne/mit TAN, falscher PIN mit Klartext, bereits angelegtes Konto, Leckagetest, Read-only). Verifikationsplan am Tip gruen: `pytest tests/unit/test_fints_wizard.py` 13 passed; `validate.py m3` bestanden (1597 unit passed/1 skipped, smoke, readonly, integration); `ruff check`/`ruff format --check`/`mypy backend` gruen. Commit `ed8ed54` (nur eigene Dateien; `routes.py` als HEAD-Blob hunkweise gestaged, weil ein Parallel-Builder die Ergänzung einmal ueberschrieben hatte). Naechster Schritt: unabhaengige verifier-Pruefung, dann `hx.py task-done T-091`.
+
+- **T-128 (builder) umgesetzt: Seite `/design` mit allen M5-Komponenten in Light und Dark (F-DES-10).** `frontend/src/routes/DesignPage.tsx` ersetzt den Platzhalter: fragt `GET /api/app-info` (F-UI-05) per TanStack Query ab, zeigt den Katalog nur bei `dev_mode=true`, sonst Hinweis mit Rueckweg. Zwei Spalten nebeneinander (links hell, rechts Container mit Klasse `.dark`), je mit Farb-, Schrift-, Radien- und Abstandstokens sowie allen Bausteinen aus `components/ui` samt Zustaenden (aktiv, deaktiviert, Fokusring, Skeleton, Betrag positiv/negativ/null, Bankkennzeichen mit `data:`-SVG-Bild und Initialen, Bottom-Sheet- und Menue-Ausloeser, Hinweis-Toast) und Touch-Groessen-Vorschau (48/64 px). Nur Design-Tokens (F-DES-09), keine Fremdanfragen (Beispiellogo als eingebettetes SVG). Neuer E2E-Test `tests/e2e/test_design_page.py` (2 Tests): Katalog rendert mit `dev_mode` (inkl. Nachweis, dass derselbe Token in Hell/Dunkel verschiedene Farben traegt: `rgb(246,246,243)` vs. `rgb(19,19,16)`), ohne `dev_mode` kein Katalog (app-info per `page.route` auf `dev_mode=false`). Verifikationsplan gruen: `validate.py frontend` bestanden; `pytest tests/e2e/test_design_page.py -m e2e -q` 2 passed. Hinweis: Der planweite Block `validate.py e2e` ist derzeit rot durch fremde, noch unfertige Parallelarbeit (T-132 `test_row_markers.py`, T-130 Detailbereich); T-128 traegt dazu nichts bei. Naechster Schritt: unabhaengige verifier-Pruefung, dann `hx.py task-done T-128`.

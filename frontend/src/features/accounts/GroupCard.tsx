@@ -139,7 +139,9 @@ export function GroupCard({ group, accounts, active = false }: GroupCardProps) {
         >
           <ul className="flex flex-col gap-2 overflow-hidden">
             {members.map((account) => (
-              <AccountCard key={account.id} account={account} />
+              <li key={account.id} className="list-none">
+                <AccountCard account={account} />
+              </li>
             ))}
           </ul>
         </CollapsiblePrimitive.Content>

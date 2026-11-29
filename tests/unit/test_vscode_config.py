@@ -97,6 +97,22 @@ def test_launch_json_startet_backend_uvicorn() -> None:
     assert _expand_workspace(config["cwd"]) == REPO_ROOT
 
 
+def test_launch_json_startet_frontend_npm_dev() -> None:
+    """Die Launch-Konfiguration startet den Vite-Entwicklungsserver (N-OPS-01).
+
+    F5 auf **Frontend (npm run dev)** fuehrt ``npm run dev`` im Verzeichnis
+    ``frontend/`` aus (Vite auf 127.0.0.1:5173, Proxy ``/api`` -> Backend).
+    """
+    data = _load_json(VSCODE_DIR / "launch.json")
+    configs = {config["name"]: config for config in data["configurations"]}
+    assert "Frontend (npm run dev)" in configs
+    config = configs["Frontend (npm run dev)"]
+    assert config["request"] == "launch"
+    assert config["runtimeExecutable"] == "npm"
+    assert config["runtimeArgs"] == ["run", "dev"]
+    assert _expand_workspace(config["cwd"]) == REPO_ROOT / "frontend"
+
+
 def test_tasks_json_legt_demo_daten_an() -> None:
     """Der Task ``Demo-Daten`` legt den Demo-Bestand per CLI an (N-OPS-01)."""
     data = _load_json(VSCODE_DIR / "tasks.json")

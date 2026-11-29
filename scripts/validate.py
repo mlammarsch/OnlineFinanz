@@ -625,6 +625,44 @@ FRONTEND_CHECK: tuple[str, Callable[[], Result]] = (
 # Netzwerkwaechter) liefert ``tests/e2e/conftest.py``. Chromium wird lokal
 # vorausgesetzt (``uv run playwright install chromium``); der Check verlangt
 # mindestens einen gesammelten Test.
+#
+# Laufzeit (T-140): Jeder E2E-Test startet einen eigenen Uvicorn-Prozess (rund
+# 5 s Startkosten je Test). Mit ueber 60 Tests ueberschreitet ein einzelner Lauf
+# das Harness-VERIFY_TIMEOUT von 300 s. Der Block teilt die gesammelten
+# Testdateien daher auf :data:`E2E_PARALLEL_GROUPS` Gruppen und faehrt sie
+# gleichzeitig (je Gruppe ein pytest-Prozess, jeder mit eigenen freien Ports und
+# temporaeren Daten). Die Abdeckung bleibt vollstaendig; die Wanduhrzeit sinkt
+# auf etwa 1/Gruppen. Vorab laeuft EINE Datei sequenziell, damit der
+# sitzungs-scoped Frontend-Bau genau einmal geschieht (kein Bau-Rennen zweier
+# Prozesse).
+E2E_PARALLEL_GROUPS = 3
+
+
+def _e2e_test_files(collected_stdout: str) -> list[str]:
+    """Testdateien in Sammelreihenfolge aus der ``--collect-only``-Ausgabe."""
+    files: list[str] = []
+    for line in collected_stdout.splitlines():
+        if "::" not in line:
+            continue
+        name = line.split("::", 1)[0].strip()
+        if name and name not in files:
+            files.append(name)
+    return files
+
+
+def _run_e2e_files(files: list[str]) -> subprocess.CompletedProcess[str]:
+    """E2E-Testdateien ausfuehren; Cache-Provider aus (parallele Prozesse)."""
+    return _run_pytest(["uv", "run", "pytest", "-m", "e2e", "-p", "no:cacheprovider", "-q", *files])
+
+
+def _e2e_failure(proc: subprocess.CompletedProcess[str]) -> Result:
+    """Fehlermeldung aus einem roten E2E-Lauf."""
+    summary_lines = [line for line in proc.stdout.strip().splitlines() if line.strip()]
+    summary = summary_lines[-1] if summary_lines else "keine Ausgabe"
+    detail = (proc.stderr.strip() or proc.stdout.strip()).splitlines()
+    return False, f"Exit {proc.returncode}: {detail[-1] if detail else summary}"
+
+
 def check_e2e() -> Result:
     """Browser-E2E mit pytest-playwright/Chromium, Desktop und Mobil (T-122, D7).
 
@@ -632,7 +670,9 @@ def check_e2e() -> Result:
     und F-UI-05 (Demo-Daten laden). Fuehrt die Browser-E2E-Tests (pytest-Marker
     ``e2e``) unter ``tests/e2e`` aus und verlangt mindestens einen gesammelten
     Test; der Exit-Code der Tests entscheidet. Chromium muss lokal installiert
-    sein (``uv run playwright install chromium``).
+    sein (``uv run playwright install chromium``). Die Dateien laufen in
+    :data:`E2E_PARALLEL_GROUPS` Gruppen gleichzeitig, damit der Block unter dem
+    Harness-VERIFY_TIMEOUT bleibt.
     """
     plan = ["uv", "run", "pytest", "-m", "e2e", "tests/e2e"]
     try:
@@ -643,18 +683,31 @@ def check_e2e() -> Result:
         count = sum(1 for line in collected.stdout.splitlines() if "::" in line)
         if count < 1:
             return False, "keine E2E-Tests gesammelt"
+        files = _e2e_test_files(collected.stdout)
+        if not files:
+            return False, "keine E2E-Testdateien gesammelt"
 
-        proc = _run_pytest([*plan, "-q"])
+        # Warmlauf: baut das Frontend einmal (sitzungs-scoped) ueber die erste Datei.
+        warmup = _run_e2e_files(files[:1])
+        if warmup.returncode != 0:
+            return _e2e_failure(warmup)
+
+        rest = files[1:]
+        groups = [rest[index::E2E_PARALLEL_GROUPS] for index in range(E2E_PARALLEL_GROUPS)]
+        groups = [group for group in groups if group]
+        if len(groups) > 1:
+            from concurrent.futures import ThreadPoolExecutor
+
+            with ThreadPoolExecutor(max_workers=len(groups)) as pool:
+                results = list(pool.map(_run_e2e_files, groups))
+        else:
+            results = [_run_e2e_files(group) for group in groups]
+        for proc in results:
+            if proc.returncode != 0:
+                return _e2e_failure(proc)
     except Exception as exc:  # Pruefung darf nie still abbrechen
         return False, f"Fehler beim Ausfuehren: {exc!r}"
-
-    lines = [line for line in proc.stdout.strip().splitlines() if line.strip()]
-    summary = lines[-1] if lines else "keine Ausgabe"
-    if proc.returncode != 0:
-        detail = (proc.stderr.strip() or proc.stdout.strip()).splitlines()
-        message = detail[-1] if detail else summary
-        return False, f"Exit {proc.returncode}: {message}"
-    return True, f"{count} gesammelt; {summary}"
+    return True, f"{count} gesammelt; Desktop und Mobil gruen (1 Warmlauf + {len(groups)} parallele Gruppen)"
 
 
 E2E_CHECK: tuple[str, Callable[[], Result]] = (

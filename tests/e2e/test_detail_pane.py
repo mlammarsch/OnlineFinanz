@@ -142,9 +142,7 @@ def test_notiz_speichern_f_det_01(e2e_server, desktop_page: Page, demo_data: lis
     expect(desktop_page.get_by_label("Notiz", exact=True)).to_have_value(draft)
 
 
-def test_geprueft_setzen_mit_setzsemantik_f_con_01(
-    e2e_server, desktop_page: Page, demo_data: list[int]
-) -> None:
+def test_geprueft_setzen_mit_setzsemantik_f_con_01(e2e_server, desktop_page: Page, demo_data: list[int]) -> None:
     """Das Kennzeichen "geprueft" wird gesetzt (F-ABS-01/02, F-CON-01)."""
 
     with httpx.Client(base_url=e2e_server.base_url, timeout=30.0) as client:
@@ -172,9 +170,7 @@ def test_geprueft_setzen_mit_setzsemantik_f_con_01(
     assert stored["checked"] is target
 
 
-def test_konflikt_409_laedt_neu_und_haelt_eingabe_f_con_02(
-    e2e_server, browser: Browser, demo_data: list[int]
-) -> None:
+def test_konflikt_409_laedt_neu_und_haelt_eingabe_f_con_02(e2e_server, browser: Browser, demo_data: list[int]) -> None:
     """Ein 409 beim Notiz-Speichern toastet, laedt neu und erhaelt die Eingabe (F-CON-02).
 
     Eigene Seite ohne Netzwerk-/Konsolenwaechter: der absichtliche 409 erzeugt im
@@ -223,9 +219,7 @@ def test_konflikt_409_laedt_neu_und_haelt_eingabe_f_con_02(
         page.close()
 
 
-def test_vorgemerkt_nicht_abstimmbar_f_abs_01(
-    e2e_server, desktop_page: Page, demo_data: list[int]
-) -> None:
+def test_vorgemerkt_nicht_abstimmbar_f_abs_01(e2e_server, desktop_page: Page, demo_data: list[int]) -> None:
     """Eine vorgemerkte Buchung laesst sich nicht abstimmen (F-ABS-01)."""
 
     with httpx.Client(base_url=e2e_server.base_url, timeout=30.0) as client:
@@ -242,9 +236,7 @@ def test_vorgemerkt_nicht_abstimmbar_f_abs_01(
     expect(desktop_page.get_by_text(PENDING_HINT)).to_be_visible()
 
 
-def test_ohne_auswahl_erscheint_hinweis_f_det_01(
-    e2e_server, desktop_page: Page, demo_data: list[int]
-) -> None:
+def test_ohne_auswahl_erscheint_hinweis_f_det_01(e2e_server, desktop_page: Page, demo_data: list[int]) -> None:
     """Ohne gewaehlte Buchung zeigt der Detailbereich den Auswahlhinweis (F-DET-01)."""
 
     desktop_page.goto(f"{e2e_server.base_url}/konten/{demo_data[0]}", wait_until="load")
