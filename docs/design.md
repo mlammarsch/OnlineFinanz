@@ -139,10 +139,34 @@ gemischten Symbolquellen.
   und wechseln dadurch automatisch.
 - UI-Texte Deutsch, Bezeichner im Code Englisch.
 
-## 9. Verifikation
+## 9. Interaktive Komponenten (F-DES-08, F-MOB-06, F-MOB-09, F-MOB-12)
+
+- **Bottom-Sheet** (`components/ui/BottomSheet.tsx`, Radix Dialog): faehrt von
+  unten ein (Radius oben `--radius-sheet`), schliesst per Wischen nach unten
+  (`SHEET_DISMISS_THRESHOLD_PX` = 96 px), per Escape und ueber die sichtbare
+  Schliessen-Schaltflaeche. Der untere Rand folgt `env(safe-area-inset-bottom)`
+  (F-MOB-12); der Einfahr-Uebergang nutzt `--duration-slow`/`--ease-standard`.
+- **AdaptiveMenu** (`components/ui/AdaptiveMenu.tsx`): Desktop Radix-Dropdown,
+  Touch (`pointer: coarse`) dasselbe Menue als Bottom-Sheet; der Ausloeser ist
+  immer sichtbar (F-MOB-09). Eintraege mindestens 48 px hoch.
+- **Collapsible** (`components/ui/Collapsible.tsx`, Radix): Aufklappen ueber
+  `grid-template-rows` von `0fr` auf `1fr` in 150-250 ms, ohne feste Hoehen
+  (F-DES-08).
+- **Toast/useToast** (`components/ui/Toast.tsx`): Hinweise (`role="status"`) und
+  Fehler (`role="alert"`, z. B. 409), automatisches Ausblenden nach 5 s, manuell
+  schliessbar; sichere Bereiche unten beachtet (F-MOB-12).
+- **useIsTouch** (`components/ui/hooks/useIsTouch.ts`): reaktive Auswertung von
+  `(pointer: coarse)` (F-MOB-01); Entscheidungsgrundlage des adaptiven Menues.
+
+Alle Uebergaenge nutzen die Bewegungstokens und entfallen bei
+`prefers-reduced-motion` (F-DES-08).
+
+## 10. Verifikation
 
 - `frontend/src/styles/contrast.test.ts` berechnet die Kontrastwerte direkt aus
   `tokens.css` (einzige Quelle) und prueft die Mindestwerte, die Struktur der
   Stufen, die Touch-Masse und die Inter-Auslieferung (F-DES-01..09, F-MOB-01..04).
+- `frontend/src/components/ui/BottomSheet.test.ts` prueft die reine
+  Wisch-Schwellenlogik des Bottom-Sheets (F-MOB-06).
 - Der validate-Block `frontend` fuehrt ESLint, `tsc --noEmit`, Vitest und den
   Produktionsbau aus (`python scripts/validate.py frontend`).
