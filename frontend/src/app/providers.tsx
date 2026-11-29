@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react'
 
 import { queryClient } from '../api/queryClient'
+import { useServerEvents } from '../hooks/useServerEvents'
 
 /**
  * Theme-Grundlage der Oberflaeche (F-UI-02).
@@ -174,10 +175,23 @@ export function ThemeSwitcher() {
   )
 }
 
-/** Wurzel-Provider der Anwendung: Abfrage-Client und Theme (D6, F-UI-02/04). */
+/**
+ * Bindet den Ereignisstrom an den Abfrage-Client (F-UI-07, F-CON-04).
+ *
+ * Der Baustein rendert nichts und haengt sich nur innerhalb des
+ * `QueryClientProvider` in den Lebenszyklus ein; so wird der Strom genau einmal
+ * je Anwendung geoeffnet.
+ */
+function ServerEventsBridge() {
+  useServerEvents()
+  return null
+}
+
+/** Wurzel-Provider der Anwendung: Abfrage-Client und Theme (D6, F-UI-02/04/07). */
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
+      <ServerEventsBridge />
       <ThemeProvider>{children}</ThemeProvider>
     </QueryClientProvider>
   )

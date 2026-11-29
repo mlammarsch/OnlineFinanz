@@ -1,0 +1,157 @@
+/**
+ * Zuordnung von SSE-Ereignissen zu betroffenen TanStack-Query-Abfragen
+ * (F-UI-07, F-CON-04).
+ *
+ * Der Server meldet Aenderungen aus allen Sitzungen per Server-Sent Events unter
+ * `GET /api/events` (T-101). Jedes Ereignis traegt nur Typ und IDs (kein
+ * Geheimnis, N-SEC-02). Diese Datei uebersetzt den Ereignistyp in die Abfragen,
+ * die danach neu geladen werden muessen - als **reine Funktion** ohne DOM,
+ * `EventSource` oder Query-Client, damit sie in Vitest ohne Browser geprueft
+ * werden kann. Die Verdrahtung (EventSource, Invalidierung, Tab-Rueckkehr) liegt
+ * in `frontend/src/hooks/useServerEvents.ts`.
+ *
+ * Die Zuordnung invalidiert bewusst ganze **Ressourcenwurzeln** (Konten, Gruppen,
+ * Buchungen, Auftraege) statt einzelner ID-Schluessel: Listen, Summen und
+ * Tagesverlaeufe aggregieren ueber Konten und Gruppen hinweg, deshalb ist eine
+ * auf eine ID verengte Invalidierung nicht sicher vollstaendig. Die ID aus der
+ * Nutzlast nimmt zusaetzlich die Detailabfrage der geaenderten Entitaet mit.
+ */
+
+import type { QueryKey } from '@tanstack/react-query'
+
+import { queryKeys } from './keys'
+import type { SseEventPayload, SseEventType } from './types'
+
+/**
+ * Kennzeichen "alles neu laden" fuer `resync` (F-CON-04): Die UI holt sich
+ * dann alle Abfragen neu, weil der nachlieferbare Stand nicht mehr reicht.
+ */
+export const RELOAD_ALL = 'all' as const
+
+/** Zu invalidierende Query-Schluessel oder "alles" (siehe {@link RELOAD_ALL}). */
+export type EventQueryKeys = readonly QueryKey[] | typeof RELOAD_ALL
+
+/**
+ * Ereignistypen des Servers (`backend/finue/services/events.py`, T-101).
+ *
+ * Die Liste ist die einzige Stelle, an der die Namen gepflegt werden; Tests
+ * pruefen, dass jeder Typ eine Zuordnung besitzt (F-UI-07).
+ */
+export const SSE_EVENT_TYPES: readonly SseEventType[] = [
+  'transaction.changed',
+  'account.changed',
+  'group.changed',
+  'account.deleted',
+  'duplicate.changed',
+  'import.finished',
+  'sync.status',
+  'sync.tan_required',
+  'sync.tan_answered',
+  'resync',
+]
+
+/** Prueft, ob ein Wert eine nutzbare numerische ID ist. */
+function isId(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+/**
+ * Bildet ein Ereignis auf die neu zu ladenden Abfragen ab (F-UI-07, F-CON-04).
+ *
+ * @param type Ereignistyp aus dem SSE-Rahmen (`event:` bzw. Nutzlast `type`).
+ * @param payload ID-Nutzlast des Ereignisses; die IDs grenzen die betroffene
+ *   Detailabfrage ein. Ohne ID werden nur die Ressourcenwurzeln invalidiert.
+ * @returns Die betroffenen Query-Schluessel oder {@link RELOAD_ALL} fuer
+ *   `resync` bzw. unbekannte Ereignisse (fail-safe: lieber alles neu laden als
+ *   eine Aenderung verpassen).
+ */
+export function eventToQueryKeys(
+  type: SseEventType | string,
+  payload: SseEventPayload = {},
+): EventQueryKeys {
+  switch (type) {
+    case 'transaction.changed': {
+      // Eine Buchung aendert Liste, Tagessummen, Kontosaldo und Gruppensummen.
+      const keys: QueryKey[] = [
+        queryKeys.transactions.root,
+        queryKeys.accounts.root,
+        queryKeys.groups.root,
+      ]
+      if (isId(payload.transaction)) {
+        keys.push(queryKeys.transactions.detail(payload.transaction))
+      }
+      if (isId(payload.account)) {
+        keys.push(queryKeys.accounts.detail(payload.account))
+      }
+      return keys
+    }
+
+    case 'account.changed': {
+      // Saldo/Kontoart aendern Liste, Gruppensummen und Auftraege; ein neues
+      // Konto kippt ausserdem den Leerzustand (F-UI-05, `has_accounts`).
+      const keys: QueryKey[] = [
+        queryKeys.accounts.root,
+        queryKeys.groups.root,
+        queryKeys.standingOrders.root,
+        queryKeys.appInfo(),
+      ]
+      if (isId(payload.account)) {
+        keys.push(queryKeys.accounts.detail(payload.account))
+      }
+      return keys
+    }
+
+    case 'group.changed': {
+      const keys: QueryKey[] = [
+        queryKeys.groups.root,
+        queryKeys.accounts.root,
+        queryKeys.appInfo(),
+      ]
+      if (isId(payload.group)) {
+        keys.push(queryKeys.groups.detail(payload.group))
+      }
+      return keys
+    }
+
+    case 'account.deleted':
+      // Ein geloeschtes Konto verschwindet aus allen Bereichen; der
+      // Leerzustand kann eintreten (F-UI-05).
+      return [
+        queryKeys.accounts.root,
+        queryKeys.groups.root,
+        queryKeys.transactions.root,
+        queryKeys.standingOrders.root,
+        queryKeys.appInfo(),
+      ]
+
+    case 'duplicate.changed':
+      // Zusammenfuehren/Rueckgaengigmachen blendet Buchungen aus oder ein.
+      return [queryKeys.transactions.root, queryKeys.accounts.root, queryKeys.groups.root]
+
+    case 'import.finished':
+      return [
+        queryKeys.transactions.root,
+        queryKeys.accounts.root,
+        queryKeys.groups.root,
+        queryKeys.standingOrders.root,
+      ]
+
+    case 'sync.status':
+    case 'sync.tan_required':
+    case 'sync.tan_answered':
+      // In M5 nur als Invalidierung: der TAN-Dialog folgt in M6. Der Sync
+      // aktualisiert Salden, Buchungen und Auftraege (F-CON-05).
+      return [
+        queryKeys.accounts.root,
+        queryKeys.transactions.root,
+        queryKeys.standingOrders.root,
+      ]
+
+    case 'resync':
+      // Der nachlieferbare Stand reicht nicht mehr: alles neu laden (F-CON-04).
+      return RELOAD_ALL
+
+    default:
+      return RELOAD_ALL
+  }
+}
