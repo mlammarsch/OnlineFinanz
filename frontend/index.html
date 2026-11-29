@@ -5,7 +5,27 @@
     <!-- Kein Zoom-Verbot (F-MOB-04): nur Breite und viewport-fit=cover, keine
          user-scalable/maximum-scale-Sperre. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <title>Finanzuebersicht</title>
+    <!-- Theme-Wahl anwenden, bevor der erste Bild gezeichnet wird (F-UI-02): kein
+         Aufblitzen beim Laden. Muss mit src/app/providers.tsx und dem
+         localStorage-Schluessel "finue.theme" uebereinstimmen. -->
+    <script>
+      (function () {
+        try {
+          var stored = window.localStorage.getItem('finue.theme')
+          var preference =
+            stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system'
+          var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+          var dark = preference === 'dark' || (preference === 'system' && prefersDark)
+          if (dark) {
+            document.documentElement.classList.add('dark')
+          }
+        } catch (error) {
+          // Ohne localStorage/matchMedia bleibt das Systemverhalten des Browsers.
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

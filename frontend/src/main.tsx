@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client'
 // Gesamtimport '@fontsource-variable/inter' lud alle Schriftsaetze und wird
 // deshalb nicht mehr verwendet.
 import './styles/app.css'
-import App from './App'
+import App from './app/App'
 
 const container = document.getElementById('root')
 if (container === null) {
