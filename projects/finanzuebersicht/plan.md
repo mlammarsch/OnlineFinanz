@@ -160,7 +160,7 @@ Beobachtung ohne Teilung (nicht angelegt):
 Parallelitaet nach der Zerlegung: T-111 startet schon nach T-086 und laeuft parallel zu T-108; T-108 braucht T-087.
 `scripts/validate.py` aendern weiterhin nur T-084, T-103, T-104, T-105 und T-106 (nicht die Etappen T-113/T-115).
 
-## M5 Taskplan (G-006, T-116 bis T-140)
+## M5 Taskplan (G-006, T-116 bis T-141)
 
 DEV-Branch `m5/develop`. Abnahme: `validate.py m5` = m0..m4 plus Block `frontend` (ESLint, `tsc --noEmit`, Vitest,
 `vite build`) und Block `e2e` (pytest-playwright, Chromium, Desktop 1440x900 und Mobile 390x844 mit Touch).
@@ -194,16 +194,19 @@ Entscheidungen fuer `decisions.md` (traegt der jeweilige Task ein):
 
 | Welle | Tasks | Abhaengig von | Risiko |
 |---|---|---|---|
-| 1 | T-116 Frontend-Geruest + Block `frontend`, T-117 Dev-Modus/App-Info/Demo-Route, T-118 Auftrags-Vorschau (Backend) | - | low, medium, medium |
+| 1 | T-116 Frontend-Geruest + Block `frontend`, T-117 Dev-Modus/App-Info/Demo-Route, T-141 volle IBAN in der Kontenliste | - | low, medium, low |
 | 2 | T-119 SPA-Auslieferung `frontend/dist`, T-120 Design-Tokens + `docs/design.md`, T-121 API-Client + Formatierung | T-117 bzw. T-116 | medium, low, low |
 | 3 | T-122 Playwright-Infrastruktur + Stufe m5, T-123 Basiskomponenten I, T-124 App-Shell + Routing + Theme | T-116/T-119 bzw. T-120/T-121 | low, low, low |
-| 4 | T-125 Basiskomponenten II (Bottom-Sheet, adaptives Menue), T-126 SSE-Anbindung, T-127 Kontenliste | T-120 bzw. T-121/T-124 bzw. T-123/T-124 | low, medium, low |
-| 5 | T-128 Seite `/design`, T-129 Buchungsliste I, T-130 Detailbereich | Welle 3-4 | low, low, medium |
-| 6 | T-131 Nachladen + virtuelles Scrollen, T-132 Marker-Umschalten in der Zeile, T-133 Design-Pruefungen F-DES-11 | T-129 bzw. T-129/T-130 bzw. T-122/T-128 | low, medium, low |
+| 4 | T-125 Basiskomponenten II (Bottom-Sheet, adaptives Menue), T-118 Auftrags-Vorschau (Backend), T-127 Kontenliste | T-120 bzw. - bzw. T-123/T-124 (+ Gate T-141) | low, medium, low |
+| 5 | T-126 SSE-Anbindung, T-129 Buchungsliste I, T-130 Detailbereich | T-121/T-124 bzw. Welle 3-4 | medium, low, medium |
+| 6 | T-128 Seite `/design`, T-131 Nachladen + virtuelles Scrollen, T-132 Marker-Umschalten in der Zeile | T-117/T-123..T-125 bzw. T-129 bzw. T-129/T-130 (+ Gate T-126) | low, low, medium |
 | 7 | T-134 Gruppenansicht, T-135 Auftragsbereich, T-136 Leerzustaende | T-127/T-129 bzw. T-118/T-129/T-130 bzw. T-117/T-127/T-129 | low, low, low |
-| 8 | T-137 Touch-Navigation (Stapel, Randwisch, sichere Bereiche), T-138 E2E Desktop Fachablauf | T-125/T-129/T-130 bzw. Welle 6-7 | low, medium |
+| 8 | T-133 Design-Pruefungen F-DES-11, T-137 Touch-Navigation (Stapel, Randwisch, sichere Bereiche), T-138 E2E Desktop Fachablauf | T-122/T-128 bzw. T-125/T-129/T-130 bzw. Welle 5-7 | low, low, medium |
 | 9 | T-139 E2E Mobile (F-MOB-15) | T-122, T-136, T-137 | medium |
-| 10 | T-140 M5-Abnahme und Aufraeumen | alle T-116..T-139 | medium |
+| 10 | T-140 M5-Abnahme und Aufraeumen | alle T-116..T-139 (+ Gate T-141) | medium |
+
+Umsortierung 2026-11-29 (T-141 dazu): T-118 wird erst von T-135 (Welle 7) gebraucht und rueckt von Welle 1 nach 4;
+T-126 rueckt nach 5 (vor T-132, dessen E2E-Test SSE nutzt), T-128 nach 6, T-133 nach 8. Die Task-IDs bleiben gleich.
 
 Hinweise:
 - Hoechstens drei Builder je Welle, **jeder in einem eigenen Worktree** (Lehre aus M4: geteilter Index, Fehlclaims).
@@ -213,18 +216,19 @@ Hinweise:
   genau ihre Datei. T-129 legt leere Einschubkomponenten `features/orders/OrdersSection.tsx`,
   `features/empty/EmptyTransactions.tsx` an, T-130 `features/orders/OrderDetail.tsx`; T-135/T-136 fuellen sie.
   Keine gemeinsamen Sammel-Exportdateien (`index.ts`) in `components/`.
-- Geteilte Dateien mit Merge-Risiko: `docs/api.md`, `decisions.md`, `tests/unit/test_api_contract.py` (T-117, T-118, T-119)
+- Geteilte Dateien mit Merge-Risiko: `docs/api.md`, `decisions.md`, `tests/unit/test_api_contract.py` (T-117, T-118, T-119, T-141)
   und `scripts/validate.py` (nur T-116 und T-122, nacheinander). Nur hunkweise stagen.
 - Verifikation der Frontend-Tasks: `python scripts/validate.py frontend` plus ggf. eigener E2E-Test
   (`uv run pytest tests/e2e/<datei> -m e2e -q`). Jeder Frontend-Task mit UI legt mindestens einen E2E-Test an, sobald
   T-122 vorliegt; Requirement-IDs stehen im Testnamen oder Docstring.
 - Routing wie M4: Builder DeepSeek V4.1 Flash (Effort max), Verifier Claude Sonnet 5.5 (Effort medium) fuer alle
   medium-Tasks; low-Tasks schliessen nach gruenem Verifikationsplan ab.
-- **Wellen-Gate T-122:** T-126 bis T-136 schreiben E2E-Tests und setzen die Playwright-Infrastruktur (T-122) voraus,
-  ohne sie in `depends_on` zu fuehren (hx kann Abhaengigkeiten nachtraeglich nicht aendern). Welle 4 startet daher erst,
-  wenn T-122 `done` ist. T-126 prueft SSE vorerst nur per Vitest; der UI-Nachweis liegt in T-132 und T-138.
-- **F-KTO-01 im Fluss:** Der Owner hat in `SPEC.md` (noch nicht committet) "maskierter IBAN" zu "IBAN" geaendert.
-  `GET /api/accounts` maskiert bisher (docs/api.md, IBAN-Maskierung). T-127 zeigt `iban` so an, wie die API sie
-  liefert. Ist die Aenderung freigegeben, kommt ein kleiner Backend-Task dazu (volle IBAN in der Liste, Vertragstest,
-  docs/api.md), parallel zu Welle 2 oder 3.
+- **Wellen-Gates (nicht in `depends_on`, hx kann Abhaengigkeiten nachtraeglich nicht aendern):**
+  - T-122: T-126 bis T-136 schreiben E2E-Tests und brauchen die Playwright-Infrastruktur. Welle 4 startet erst,
+    wenn T-122 `done` ist. T-126 prueft SSE per Vitest; der UI-Nachweis liegt in T-132 und T-138.
+  - T-126 vor T-132: Der E2E-Test von T-132 prueft die Aktualisierung im zweiten Browserkontext ueber SSE.
+  - T-141 vor T-127 und T-140: Die Kontenliste zeigt die volle IBAN.
+- **F-KTO-01 (Owner-Freigabe 2026-11-29):** Die UI zeigt die IBAN unmaskiert. `GET /api/accounts` lieferte bisher nur
+  `iban_masked`; T-141 ergaenzt das Feld `iban`. **T-127 zeigt `iban` vollstaendig (formatiert in Vierergruppen)**.
+  Das gilt abweichend vom DoD-Wortlaut "maskierte IBAN" in T-127; die Task-Datei bleibt unveraendert.
 - Offene Owner-Eingaben (keine Blockade): Bank-Icons als Dateien (bis dahin Initialen-Avatar nach F-KTO-08 (3)).

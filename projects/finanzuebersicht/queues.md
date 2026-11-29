@@ -9,6 +9,7 @@
 - [ ] T-116 M5 Frontend-Geruest (Vite, React, TS, Tailwind v4) und validate-Block frontend
 - [ ] T-117 M5 Entwicklungsmodus, GET /api/app-info und Demo-Daten-Route (F-UI-05, F-DES-10)
 - [ ] T-118 M5 Auftrags-Vorschau im Service: naechste 30/60/90 Tage mit Summe und erwartetem Saldo (F-AUF-01/02)
+- [ ] T-141 M5 Kontenliste liefert volle IBAN (F-KTO-01 ohne Maskierung)
 
 ## blocked
 

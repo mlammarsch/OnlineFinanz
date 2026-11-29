@@ -1,10 +1,10 @@
 # Status finanzuebersicht
 
-_generated 2026-11-29T10:09:33Z_
+_generated 2026-11-29T10:18:32Z_
 
-Tasks: pending=25, running=0, done=111, failed=0, blocked=0, cancelled=4
+Tasks: pending=26, running=0, done=111, failed=0, blocked=0, cancelled=4
 
-Verified complete: 111/140; retry rate 0.04; learnings 84; events 520
+Verified complete: 111/141; retry rate 0.04; learnings 84; events 521
 
 ## now
 
@@ -15,6 +15,7 @@ Verified complete: 111/140; retry rate 0.04; learnings 84; events 520
 - [ ] T-116 M5 Frontend-Geruest (Vite, React, TS, Tailwind v4) und validate-Block frontend
 - [ ] T-117 M5 Entwicklungsmodus, GET /api/app-info und Demo-Daten-Route (F-UI-05, F-DES-10)
 - [ ] T-118 M5 Auftrags-Vorschau im Service: naechste 30/60/90 Tage mit Summe und erwartetem Saldo (F-AUF-01/02)
+- [ ] T-141 M5 Kontenliste liefert volle IBAN (F-KTO-01 ohne Maskierung)
 
 ## blocked
 

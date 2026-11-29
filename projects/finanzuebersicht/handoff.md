@@ -2,12 +2,12 @@
 
 ## Next actions
 
-- **M5 geplant (G-006, T-116..T-140, Commit `f400c2b`).** 25 Tasks in 10 Wellen, je Welle hoechstens drei
-  Builder in eigenen Worktrees (Plan: `plan.md` Abschnitt "M5 Taskplan"). Start mit Welle 1: T-116
-  (Frontend-Geruest, installiert alle npm-Abhaengigkeiten), T-117 (Dev-Modus/App-Info/Demo-Route), T-118
-  (Auftrags-Vorschau im Service). Claim gezielt per `task-set <T> running`. Wellen-Gate: Welle 4 erst nach T-122
-  (Playwright-Infrastruktur, nicht in `depends_on` eingetragen). Offen beim Owner: die noch nicht committete
-  SPEC-Aenderung F-KTO-01 (IBAN ohne Maskierung). Nach Freigabe kommt ein kleiner Backend-Task dazu.
+- **M5 geplant (G-006, T-116..T-141).** 26 Tasks in 10 Wellen, je Welle hoechstens drei Builder in eigenen
+  Worktrees (Plan: `plan.md` Abschnitt "M5 Taskplan", Wellentabelle massgeblich). Start mit Welle 1: T-116
+  (Frontend-Geruest, installiert alle npm-Abhaengigkeiten), T-117 (Dev-Modus/App-Info/Demo-Route), T-141 (volle
+  IBAN in der Kontenliste, F-KTO-01 vom Owner am 2026-11-29 freigegeben). Claim gezielt per `task-set <T> running`.
+  Wellen-Gates ausserhalb von `depends_on`: T-122 vor Welle 4, T-126 vor T-132, T-141 vor T-127/T-140. T-127 zeigt
+  die IBAN entgegen dem DoD-Wortlaut unmaskiert (siehe `plan.md`).
 
 - **T-107 M4-Abnahme und Aufraeumen ausgefuehrt (M4, G-005, Risiko medium).** Claim gezielt
   per `task-set finanzuebersicht T-107 running` (kein fachlicher Neubau). Gesamtabnahme
