@@ -64,6 +64,27 @@ Der Block `frontend` in `scripts/validate.py` fuehrt diese vier Schritte aus und
 stellt die Abhaengigkeiten nur bei fehlendem `frontend/node_modules` per `npm ci`
 aus dem Lockfile her.
 
+## E2E-Tests (Browser)
+
+Die Browser-E2E-Tests laufen mit pytest-playwright gegen Chromium (Desktop
+1440x900 und Mobil 390x844 mit Touch, D7). Chromium wird einmalig lokal
+installiert und liegt nicht im Repo:
+
+```powershell
+uv run playwright install chromium   # Chromium fuer die E2E-Tests installieren
+```
+
+```powershell
+python scripts/validate.py e2e       # Browser-E2E (Server + Chromium) ausfuehren
+```
+
+Der Block `e2e` in `scripts/validate.py` startet je Test einen Uvicorn-Prozess mit
+genau einem Worker (D3), temporaerer Datenbank, Entwicklungsmodus (`FINUE_DEV_MODE=1`)
+und dem gebauten `frontend/dist`; die Infrastruktur (Server, Desktop-/Mobil-Fixture,
+Demo-Daten, Netzwerkwaechter) liegt in `tests/e2e/conftest.py`. Das Frontend wird
+einmal je Sitzung gebaut, wenn `frontend/dist` fehlt oder aelter als `src` ist. Ein
+Standardlauf deselektiert die E2E-Tests (`addopts`); sie laufen nur auf Anforderung.
+
 ## Produktionsbetrieb
 
 Im Produktionsbetrieb liefert FastAPI das gebaute Frontend selbst aus (D6); ein

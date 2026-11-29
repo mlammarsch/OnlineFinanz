@@ -7,17 +7,14 @@
 ## next
 
 - [ ] T-118 M5 Auftrags-Vorschau im Service: naechste 30/60/90 Tage mit Summe und erwartetem Saldo (F-AUF-01/02)
-- [ ] T-122 M5 Playwright-Infrastruktur, E2E-Server-Fixture und Stufe m5 in validate.py
-- [ ] T-123 M5 Basiskomponenten I: Button, IconButton, Card, Badge, Skeleton, Amount, BankAvatar
-- [ ] T-124 M5 App-Shell, Routing, responsives Spaltenlayout und Theme-Umschalter (F-UI-01..04, F-UI-02)
 - [ ] T-125 M5 Basiskomponenten II: Bottom-Sheet, adaptives Menue, Collapsible, Hinweis-Toast (F-MOB-06, F-DES-08)
+- [ ] T-126 M5 SSE-Anbindung: Ereignisse invalidieren Abfragen, Wiederverbindung, Tab-Rueckkehr (F-UI-07, F-CON-04)
+- [ ] T-127 M5 Kontenliste: Gesamtsaldo, Kontokarten, Gruppen auf-/zuklappbar (F-KTO-01..03 Anzeige, F-UI-01)
+- [ ] T-129 M5 Buchungsliste I: Kopf, Vormerkungen, Tagesgruppen, Zeile (F-BUC-01..04 Anzeige)
 
 ## blocked
 
-- [ ] T-126 M5 SSE-Anbindung: Ereignisse invalidieren Abfragen, Wiederverbindung, Tab-Rueckkehr (F-UI-07, F-CON-04): waiting on T-121,T-124
-- [ ] T-127 M5 Kontenliste: Gesamtsaldo, Kontokarten, Gruppen auf-/zuklappbar (F-KTO-01..03 Anzeige, F-UI-01): waiting on T-123,T-124
 - [ ] T-128 M5 Seite /design mit allen Komponenten in Light und Dark (F-DES-10): waiting on T-117,T-123,T-124,T-125
-- [ ] T-129 M5 Buchungsliste I: Kopf, Vormerkungen, Tagesgruppen, Zeile (F-BUC-01..04 Anzeige): waiting on T-123,T-124
 - [ ] T-130 M5 Detailbereich Einzelbuchung mit Notiz, geprueft, abgestimmt (F-DET-01, F-CON-01/02 Basis): waiting on T-123,T-124,T-125
 - [ ] T-131 M5 Buchungsliste II: Cursor-Nachladen und virtuelles Scrollen bei 100.000 Buchungen (F-BUC-06): waiting on T-129
 - [ ] T-132 M5 Marker geprueft/abgestimmt direkt in der Zeile umschalten (F-BUC-04 Desktop, F-CON-01): waiting on T-129,T-130
@@ -32,6 +29,7 @@
 
 ## improve
 
+- [ ] T-122/E2E-Build-Race: Im geteilten Arbeitsbaum baut die Session-Fixture aus `frontend/src` gegen das von einer parallelen Frontend-Task zuletzt gebaute `frontend/dist`. Der `frontend_dist`-Fixture (Rebuild bei `dist` aelter als `src`) lag im Rennen mit T-124; der Smoke-Test muss deshalb stabile Invarianten pruefen (`#root` gefuellt, App-Titeltext) statt task-spezifischer Markup/Rollen. Bestaetigt "Builder je Welle in isoliertem Worktree"; E2E-Smoke-Tests nicht an konkrete Rollen binden.
 - [ ] hx.py: --verify mit erwartetem Exit-Code (z. B. expect-fail) unterstuetzen
 - [ ] Log-Filter: deutsche Plural-/Umlautformen (z. B. "Passwörter") erfasst der ASCII-Wortregex nicht; bei Bedarf Unicode-Wortgrenzen oder explizite Formen ergaenzen.
 - [ ] Bankfehler-Fremdtext (F-SYN-05/N-SEC-02): `resolve_error` maskiert nur labelbare Geheimnisse im Originaltext. Unmarkierte Geheimniswerte bleiben unerkannt; falls der Owner F-SYN-05 enger auslegt, fuer unbekannte Codes nur Code plus festen Klartext protokollieren.
@@ -94,8 +92,6 @@
 - [ ] T-117/config: `dev_mode` liest die Umgebung per `AliasChoices("FINUE_DEV_MODE", "DEV_MODE", "dev_mode")`, weil der DoD den Namen `FINUE_DEV_MODE` verlangt; alle uebrigen Settings nutzen dagegen den blanken Feldnamen ohne Praefix (`DATA_DIR`, `LOG_LEVEL`, `FINTS_PRODUCT_ID`). Vor M10 (Docker/VM) entscheiden, ob ein einheitliches `FINUE_`-Praefix ueber `SettingsConfigDict(env_prefix=...)` eingefuehrt wird (dann alle Variablen samt Doku/Launchern umstellen) oder der blanke Stil bleibt; bis dahin ist `dev_mode` der einzige Eintrag mit Praefix-Alias.
 - [ ] T-120/Vitest-CSS: `import tokensCss from './tokens.css?raw'` (und `?inline`) liefert in Vitest einen leeren String, weil Vitest CSS-Importe mockt (auch mit Query). Behelf: der Kontrasttest liest `tokens.css` zur Laufzeit ueber `node:fs`, was ohne `@types/node` ein `@ts-expect-error` am Import erzwingt. Bei Gelegenheit `@types/node` als devDependency aufnehmen (gehoert zu T-116, damit die Abhaengigkeiten zentral bleiben) oder in `vite.config.ts` eine Alias-/`assetsInclude`-Regel fuer `?raw` definieren; dann kann der `@ts-expect-error` entfallen.
 - [ ] T-120/Fremddatei-Block: Der planweite `validate.py frontend`-Block (ESLint ueber das ganze `frontend/`) war zwischenzeitlich nur durch die noch unfertige Parallelarbeit von T-121 (`frontend/src/api/client.ts`, `no-useless-assignment`) rot, nicht durch T-120. Bei geteiltem Arbeitsbaum die Verifikation eines Tasks auf die eigenen Dateien begrenzen oder Builder je Welle in isolierten Worktrees starten (bestehender T-091/T-095-Kandidat), sonst haengt `task-done` an fremdem Zwischenstand.
-
-- [ ] T-123/validate.py-Robustheit: Ein transientes, halb geschriebenes Fremddatei-Artefakt im geteilten Arbeitsbaum liess `python scripts/validate.py frontend` mit einem `UnicodeEncodeError` (cp1252 kann `✖` aus der ESLint-Ausgabe nicht kodieren) statt mit einem klaren Fehlerbericht enden. `validate.py` sollte seine Ausgabe robust schreiben (`sys.stdout.reconfigure(encoding="utf-8", errors="replace")`). Zugleich belegt das den bestehenden Kandidaten "Builder je Welle in isolierten Worktrees".
 
 ## recurring
 

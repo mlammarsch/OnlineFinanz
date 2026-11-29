@@ -532,3 +532,9 @@
 {"ts": "2026-11-29T10:56:37Z", "kind": "task.verify", "task": "T-121", "ok": true, "status": "done", "attempts": 1}
 {"ts": "2026-11-29T10:57:23Z", "kind": "task.verify", "task": "T-120", "ok": true, "status": "done", "attempts": 1}
 {"ts": "2026-11-29T11:00:49Z", "kind": "task.verify", "task": "T-119", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-29T11:03:45Z", "kind": "task.set", "task": "T-122", "status": "running"}
+{"ts": "2026-11-29T11:05:00Z", "kind": "task.set", "task": "T-123", "status": "running"}
+{"ts": "2026-11-29T11:06:55Z", "kind": "task.set", "task": "T-124", "status": "running"}
+{"ts": "2026-11-29T11:12:00Z", "kind": "task.verify", "task": "T-123", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-29T11:13:23Z", "kind": "task.verify", "task": "T-124", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-29T11:15:27Z", "kind": "task.verify", "task": "T-122", "ok": true, "status": "done", "attempts": 1}

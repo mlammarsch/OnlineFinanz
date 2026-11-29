@@ -618,11 +618,65 @@ FRONTEND_CHECK: tuple[str, Callable[[], Result]] = (
     check_frontend,
 )
 
+
+# Der Browser-E2E-Block (T-122, D7) faehrt die Playwright-Tests unter ``tests/e2e``
+# gegen einen Uvicorn-Prozess mit einem Worker (D3), der das gebaute Frontend
+# ausliefert (D6). Die Infrastruktur (Server, Desktop-/Mobil-Fixture, Demo-Daten,
+# Netzwerkwaechter) liefert ``tests/e2e/conftest.py``. Chromium wird lokal
+# vorausgesetzt (``uv run playwright install chromium``); der Check verlangt
+# mindestens einen gesammelten Test.
+def check_e2e() -> Result:
+    """Browser-E2E mit pytest-playwright/Chromium, Desktop und Mobil (T-122, D7).
+
+    Referenziert F-UI-01 (Grundlayout laedt), F-MOB-15 (mobile Ansicht mit Touch)
+    und F-UI-05 (Demo-Daten laden). Fuehrt die Browser-E2E-Tests (pytest-Marker
+    ``e2e``) unter ``tests/e2e`` aus und verlangt mindestens einen gesammelten
+    Test; der Exit-Code der Tests entscheidet. Chromium muss lokal installiert
+    sein (``uv run playwright install chromium``).
+    """
+    plan = ["uv", "run", "pytest", "-m", "e2e", "tests/e2e"]
+    try:
+        collected = _run_pytest([*plan, "--collect-only", "-q"])
+        if collected.returncode != 0:
+            detail = (collected.stderr.strip() or collected.stdout.strip()).splitlines()
+            return False, f"Sammellauf Exit {collected.returncode}: {detail[-1] if detail else 'keine Ausgabe'}"
+        count = sum(1 for line in collected.stdout.splitlines() if "::" in line)
+        if count < 1:
+            return False, "keine E2E-Tests gesammelt"
+
+        proc = _run_pytest([*plan, "-q"])
+    except Exception as exc:  # Pruefung darf nie still abbrechen
+        return False, f"Fehler beim Ausfuehren: {exc!r}"
+
+    lines = [line for line in proc.stdout.strip().splitlines() if line.strip()]
+    summary = lines[-1] if lines else "keine Ausgabe"
+    if proc.returncode != 0:
+        detail = (proc.stderr.strip() or proc.stdout.strip()).splitlines()
+        message = detail[-1] if detail else summary
+        return False, f"Exit {proc.returncode}: {message}"
+    return True, f"{count} gesammelt; {summary}"
+
+
+E2E_CHECK: tuple[str, Callable[[], Result]] = (
+    "Browser-E2E pytest-playwright/Chromium, Desktop und Mobil (D7, F-UI-01, F-MOB-15, T-122)",
+    check_e2e,
+)
+
 STAGE_M4: list[tuple[str, Callable[[], Result]]] = [
     ROUNDTRIP_CHECK,
     PERF_CHECK,
     CONCURRENCY_CHECK,
     API_E2E_CHECK,
+]
+
+# M5-Pruefungen: der Frontend-Block (T-116) und der Browser-E2E-Block (T-122).
+# Beide bleiben als eigene BLOCKS ("frontend", "e2e") registriert; STAGE_M5 weist
+# sie fuer die Abnahme "validate.py m5 (+ e2e)" explizit aus. lint, types, unit,
+# smoke, integration, roundtrip, perf, concurrency und api-e2e liefern die
+# m0..m4-Stufen, die run_stage kumulativ vor m5 ausfuehrt.
+STAGE_M5: list[tuple[str, Callable[[], Result]]] = [
+    FRONTEND_CHECK,
+    E2E_CHECK,
 ]
 
 # Umgesetzte Stufen. Neue Stufen mit dem jeweiligen Milestone hier eintragen.
@@ -634,10 +688,12 @@ IMPLEMENTED: dict[str, list[tuple[str, Callable[[], Result]]]] = {
     "m2": STAGE_M2,
     "m3": STAGE_M3,
     "m4": STAGE_M4,
+    "m5": STAGE_M5,
     "roundtrip": [ROUNDTRIP_CHECK],
     "perf": [PERF_CHECK],
     "concurrency": [CONCURRENCY_CHECK],
     "api-e2e": [API_E2E_CHECK],
+    "e2e": [E2E_CHECK],
     "frontend": [FRONTEND_CHECK],
 }
 
