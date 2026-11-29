@@ -159,3 +159,72 @@ Beobachtung ohne Teilung (nicht angelegt):
 
 Parallelitaet nach der Zerlegung: T-111 startet schon nach T-086 und laeuft parallel zu T-108; T-108 braucht T-087.
 `scripts/validate.py` aendern weiterhin nur T-084, T-103, T-104, T-105 und T-106 (nicht die Etappen T-113/T-115).
+
+## M5 Taskplan (G-006, T-116 bis T-140)
+
+DEV-Branch `m5/develop`. Abnahme: `validate.py m5` = m0..m4 plus Block `frontend` (ESLint, `tsc --noEmit`, Vitest,
+`vite build`) und Block `e2e` (pytest-playwright, Chromium, Desktop 1440x900 und Mobile 390x844 mit Touch).
+Abnahmeplan von Anfang an in Bloecke zerlegt (jeder Befehl < 300 s, Improve-Queue M4).
+
+Befunde aus der Planung, die Tasks ausloesen:
+- `frontend/` existiert noch nicht; `docs/design.md` fehlt (F-DES-09). M5 baut beides von null (T-116, T-120).
+- Kein Entwicklungsmodus-Schalter: F-UI-05 ("Demo-Daten laden") und F-DES-10 (`/design`) brauchen ihn. Demo-Daten
+  gibt es nur als CLI (`python -m finue demo`), nicht als Route (T-117).
+- FastAPI liefert `frontend/dist` noch nicht aus (D6 Produktion, Grundlage der Browser-E2E) (T-119).
+- `GET /api/accounts/{id}/standing-orders` liefert keine Vorschau "naechste 30/60/90 Tage" mit Summe und erwartetem
+  Saldo (F-AUF-01). Die Berechnung gehoert in die Service-Schicht (M9 nutzt sie, D10) (T-118).
+
+Abgrenzung zu M6/M7 (nichts davon in M5 bauen, auch keine toten Schaltflaechen):
+- M6: Suchfeld, Zeitraum-/Sortier-/Abstimmungsfilter, Auswahlleiste mit Summe und Batch, Sync-Symbol und TAN-Dialog,
+  Import-/Export-Dialoge, Konfliktdialog mit beiden Staenden (F-CON-02). In M5 meldet ein 409 nur "Wurde
+  zwischenzeitlich geaendert" und laedt den Datensatz neu.
+- M7: Kontenpflege, Anlage-Assistenten, Dubletten-UI, Wisch-Aktionen, Auswahlmodus per Langdruck, Herunterziehen,
+  Web-App-Manifest. Die drei Startseiten-Aktionen (F-UI-05) fuehren in M5 auf eigene Routen mit Hinweis "folgt"
+  (FinTS M7, Offline-Konto M7, Restore M8); "Demo-Daten laden" funktioniert im Entwicklungsmodus.
+- Checkbox je Zeile (F-BUC-04) wird gerendert und haelt lokalen Auswahlzustand; Auswahlleiste und Summe folgen in M6.
+
+Entscheidungen fuer `decisions.md` (traegt der jeweilige Task ein):
+- D6-Ergaenzung (T-116): React Router (Library-Modus) fuer Verlaufseintraege je Navigationsschritt (F-MOB-05),
+  `@tanstack/react-virtual` fuer F-BUC-06, Vitest fuer reine TS-Funktionen (Formatierung, Zuordnung von Ereignissen),
+  `axe-core` als npm-Paket fuer F-DES-11 (Einspielen aus `node_modules`, keine fremde Anfrage). **Alle npm-Abhaengigkeiten
+  installiert nur T-116**; Folgetasks aendern `package.json`/Lockfile nicht (Merge-Schutz).
+- Zeitraum der Auftrags-Vorschau (30/60/90) ist eine Anzeige-Einstellung im Browser (`localStorage`), wie das Theme.
+- Entwicklungsmodus ueber Einstellung `dev_mode` (Standard aus); Frontend fragt ihn ueber `GET /api/app-info` ab,
+  nicht ueber `import.meta.env`, weil die E2E-Tests den Produktionsbuild gegen einen Server im Entwicklungsmodus fahren.
+
+| Welle | Tasks | Abhaengig von | Risiko |
+|---|---|---|---|
+| 1 | T-116 Frontend-Geruest + Block `frontend`, T-117 Dev-Modus/App-Info/Demo-Route, T-118 Auftrags-Vorschau (Backend) | - | low, medium, medium |
+| 2 | T-119 SPA-Auslieferung `frontend/dist`, T-120 Design-Tokens + `docs/design.md`, T-121 API-Client + Formatierung | T-117 bzw. T-116 | medium, low, low |
+| 3 | T-122 Playwright-Infrastruktur + Stufe m5, T-123 Basiskomponenten I, T-124 App-Shell + Routing + Theme | T-116/T-119 bzw. T-120/T-121 | low, low, low |
+| 4 | T-125 Basiskomponenten II (Bottom-Sheet, adaptives Menue), T-126 SSE-Anbindung, T-127 Kontenliste | T-120 bzw. T-121/T-124 bzw. T-123/T-124 | low, medium, low |
+| 5 | T-128 Seite `/design`, T-129 Buchungsliste I, T-130 Detailbereich | Welle 3-4 | low, low, medium |
+| 6 | T-131 Nachladen + virtuelles Scrollen, T-132 Marker-Umschalten in der Zeile, T-133 Design-Pruefungen F-DES-11 | T-129 bzw. T-129/T-130 bzw. T-122/T-128 | low, medium, low |
+| 7 | T-134 Gruppenansicht, T-135 Auftragsbereich, T-136 Leerzustaende | T-127/T-129 bzw. T-118/T-129/T-130 bzw. T-117/T-127/T-129 | low, low, low |
+| 8 | T-137 Touch-Navigation (Stapel, Randwisch, sichere Bereiche), T-138 E2E Desktop Fachablauf | T-125/T-129/T-130 bzw. Welle 6-7 | low, medium |
+| 9 | T-139 E2E Mobile (F-MOB-15) | T-122, T-136, T-137 | medium |
+| 10 | T-140 M5-Abnahme und Aufraeumen | alle T-116..T-139 | medium |
+
+Hinweise:
+- Hoechstens drei Builder je Welle, **jeder in einem eigenen Worktree** (Lehre aus M4: geteilter Index, Fehlclaims).
+  Claim gezielt per `task-set <T> running`, nicht per `task-claim`.
+- Schnitt nach Dateien: Shell (T-124) legt die Bereichsdateien `frontend/src/routes/AccountsPane.tsx`,
+  `TransactionsPane.tsx`, `DetailPane.tsx` und `DesignPage.tsx` als Platzhalter an; Folgetasks ersetzen jeweils
+  genau ihre Datei. T-129 legt leere Einschubkomponenten `features/orders/OrdersSection.tsx`,
+  `features/empty/EmptyTransactions.tsx` an, T-130 `features/orders/OrderDetail.tsx`; T-135/T-136 fuellen sie.
+  Keine gemeinsamen Sammel-Exportdateien (`index.ts`) in `components/`.
+- Geteilte Dateien mit Merge-Risiko: `docs/api.md`, `decisions.md`, `tests/unit/test_api_contract.py` (T-117, T-118, T-119)
+  und `scripts/validate.py` (nur T-116 und T-122, nacheinander). Nur hunkweise stagen.
+- Verifikation der Frontend-Tasks: `python scripts/validate.py frontend` plus ggf. eigener E2E-Test
+  (`uv run pytest tests/e2e/<datei> -m e2e -q`). Jeder Frontend-Task mit UI legt mindestens einen E2E-Test an, sobald
+  T-122 vorliegt; Requirement-IDs stehen im Testnamen oder Docstring.
+- Routing wie M4: Builder DeepSeek V4.1 Flash (Effort max), Verifier Claude Sonnet 5.5 (Effort medium) fuer alle
+  medium-Tasks; low-Tasks schliessen nach gruenem Verifikationsplan ab.
+- **Wellen-Gate T-122:** T-126 bis T-136 schreiben E2E-Tests und setzen die Playwright-Infrastruktur (T-122) voraus,
+  ohne sie in `depends_on` zu fuehren (hx kann Abhaengigkeiten nachtraeglich nicht aendern). Welle 4 startet daher erst,
+  wenn T-122 `done` ist. T-126 prueft SSE vorerst nur per Vitest; der UI-Nachweis liegt in T-132 und T-138.
+- **F-KTO-01 im Fluss:** Der Owner hat in `SPEC.md` (noch nicht committet) "maskierter IBAN" zu "IBAN" geaendert.
+  `GET /api/accounts` maskiert bisher (docs/api.md, IBAN-Maskierung). T-127 zeigt `iban` so an, wie die API sie
+  liefert. Ist die Aenderung freigegeben, kommt ein kleiner Backend-Task dazu (volle IBAN in der Liste, Vertragstest,
+  docs/api.md), parallel zu Welle 2 oder 3.
+- Offene Owner-Eingaben (keine Blockade): Bank-Icons als Dateien (bis dahin Initialen-Avatar nach F-KTO-08 (3)).

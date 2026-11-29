@@ -493,3 +493,28 @@
 {"ts": "2026-11-28T13:37:33Z", "kind": "task.verify", "task": "T-107", "ok": true, "status": "done", "attempts": 1}
 {"ts": "2026-11-28T13:38:45Z", "kind": "learn", "gaps": [], "task": "T-107", "improve": true}
 {"ts": "2026-11-28T13:47:09Z", "kind": "task.approve", "task": "T-107", "by": "owner"}
+{"ts": "2026-11-29T10:08:13Z", "kind": "task.add", "task": "T-116", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:13Z", "kind": "task.add", "task": "T-117", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:13Z", "kind": "task.add", "task": "T-118", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:13Z", "kind": "task.add", "task": "T-119", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:14Z", "kind": "task.add", "task": "T-120", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:14Z", "kind": "task.add", "task": "T-121", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:14Z", "kind": "task.add", "task": "T-122", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:14Z", "kind": "task.add", "task": "T-123", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:14Z", "kind": "task.add", "task": "T-124", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:15Z", "kind": "task.add", "task": "T-125", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:15Z", "kind": "task.add", "task": "T-126", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:15Z", "kind": "task.add", "task": "T-127", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:15Z", "kind": "task.add", "task": "T-128", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:16Z", "kind": "task.add", "task": "T-129", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:16Z", "kind": "task.add", "task": "T-130", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:16Z", "kind": "task.add", "task": "T-131", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:16Z", "kind": "task.add", "task": "T-132", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:16Z", "kind": "task.add", "task": "T-133", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:17Z", "kind": "task.add", "task": "T-134", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:17Z", "kind": "task.add", "task": "T-135", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:17Z", "kind": "task.add", "task": "T-136", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:17Z", "kind": "task.add", "task": "T-137", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:17Z", "kind": "task.add", "task": "T-138", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:18Z", "kind": "task.add", "task": "T-139", "goal": "G-006"}
+{"ts": "2026-11-29T10:08:18Z", "kind": "task.add", "task": "T-140", "goal": "G-006"}

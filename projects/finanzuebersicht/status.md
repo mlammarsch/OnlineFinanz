@@ -1,10 +1,10 @@
 # Status finanzuebersicht
 
-_generated 2026-11-28T13:38:59Z_
+_generated 2026-11-29T10:09:33Z_
 
-Tasks: pending=0, running=0, done=111, failed=0, blocked=0, cancelled=4
+Tasks: pending=25, running=0, done=111, failed=0, blocked=0, cancelled=4
 
-Verified complete: 111/115; retry rate 0.04; learnings 84; events 494
+Verified complete: 111/140; retry rate 0.04; learnings 84; events 520
 
 ## now
 
@@ -12,11 +12,34 @@ Verified complete: 111/115; retry rate 0.04; learnings 84; events 494
 
 ## next
 
-- (empty)
+- [ ] T-116 M5 Frontend-Geruest (Vite, React, TS, Tailwind v4) und validate-Block frontend
+- [ ] T-117 M5 Entwicklungsmodus, GET /api/app-info und Demo-Daten-Route (F-UI-05, F-DES-10)
+- [ ] T-118 M5 Auftrags-Vorschau im Service: naechste 30/60/90 Tage mit Summe und erwartetem Saldo (F-AUF-01/02)
 
 ## blocked
 
-- (empty)
+- [ ] T-119 M5 Auslieferung frontend/dist mit SPA-Fallback durch FastAPI (D6): waiting on T-117
+- [ ] T-120 M5 Design-Tokens Light/Dark, Touch-Variante und docs/design.md (F-DES-01..09, F-MOB-01..04): waiting on T-116
+- [ ] T-121 M5 API-Client, Fehlerformat, TanStack Query und deutsche Formatierung (F-UI-04): waiting on T-116
+- [ ] T-122 M5 Playwright-Infrastruktur, E2E-Server-Fixture und Stufe m5 in validate.py: waiting on T-116,T-119
+- [ ] T-123 M5 Basiskomponenten I: Button, IconButton, Card, Badge, Skeleton, Amount, BankAvatar: waiting on T-120,T-121
+- [ ] T-124 M5 App-Shell, Routing, responsives Spaltenlayout und Theme-Umschalter (F-UI-01..04, F-UI-02): waiting on T-120,T-121
+- [ ] T-125 M5 Basiskomponenten II: Bottom-Sheet, adaptives Menue, Collapsible, Hinweis-Toast (F-MOB-06, F-DES-08): waiting on T-120
+- [ ] T-126 M5 SSE-Anbindung: Ereignisse invalidieren Abfragen, Wiederverbindung, Tab-Rueckkehr (F-UI-07, F-CON-04): waiting on T-121,T-124
+- [ ] T-127 M5 Kontenliste: Gesamtsaldo, Kontokarten, Gruppen auf-/zuklappbar (F-KTO-01..03 Anzeige, F-UI-01): waiting on T-123,T-124
+- [ ] T-128 M5 Seite /design mit allen Komponenten in Light und Dark (F-DES-10): waiting on T-117,T-123,T-124,T-125
+- [ ] T-129 M5 Buchungsliste I: Kopf, Vormerkungen, Tagesgruppen, Zeile (F-BUC-01..04 Anzeige): waiting on T-123,T-124
+- [ ] T-130 M5 Detailbereich Einzelbuchung mit Notiz, geprueft, abgestimmt (F-DET-01, F-CON-01/02 Basis): waiting on T-123,T-124,T-125
+- [ ] T-131 M5 Buchungsliste II: Cursor-Nachladen und virtuelles Scrollen bei 100.000 Buchungen (F-BUC-06): waiting on T-129
+- [ ] T-132 M5 Marker geprueft/abgestimmt direkt in der Zeile umschalten (F-BUC-04 Desktop, F-CON-01): waiting on T-129,T-130
+- [ ] T-133 M5 Design-Pruefungen F-DES-11: axe-core AA, Schrift Inter lokal, Radien, keine fremden Anfragen, Bildschirmfotos: waiting on T-122,T-128
+- [ ] T-134 M5 Gruppenansicht mit Kontokennzeichnung je Zeile (F-BUC-05): waiting on T-127,T-129
+- [ ] T-135 M5 Bereich Termin- und Dauerauftraege mit Vorschau und Detail (F-AUF-01..03, F-AUF-05): waiting on T-118,T-129,T-130
+- [ ] T-136 M5 Leerzustaende: Startseite ohne Konten, Konto ohne Buchungen, Gruppe ohne Konten (F-UI-05/06): waiting on T-117,T-127,T-129
+- [ ] T-137 M5 Touch-Navigation: Stapel mit Slide, Wischen vom linken Rand, Zurueck-Taste, sichere Bereiche (F-MOB-05, F-MOB-12): waiting on T-125,T-129,T-130
+- [ ] T-138 M5 E2E Desktop Fachablauf und Layout 3/2/1 Spalten (F-UI-01..07, F-BUC-*, F-DET-01, F-AUF-01..03): waiting on T-122,T-126,T-131,T-132,T-134,T-135,T-136
+- [ ] T-139 M5 E2E Mobile mit Touch: Trefferflaechen-Messung und Navigation/Bottom-Sheet per Gesten (F-MOB-15): waiting on T-122,T-136,T-137
+- [ ] T-140 M5 Abnahme und Aufraeumen (validate m5 in Bloecken, Review-Checkliste, Handoff): waiting on T-116,T-117,T-118,T-119,T-120,T-121,T-122,T-123,T-124,T-125,T-126,T-127,T-128,T-129,T-130,T-131,T-132,T-133,T-134,T-135,T-136,T-137,T-138,T-139
 
 ## improve
 
