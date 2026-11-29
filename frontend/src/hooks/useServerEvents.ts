@@ -15,6 +15,18 @@
  * protokolliert nichts auf der Konsole. Reicht der nachlieferbare Stand nicht
  * mehr, schickt der Server ein `resync`; der Hook laedt dann alles neu.
  *
+ * Grenzen (bewusst, siehe Improve-Queue):
+ *
+ * - Nur die in {@link SSE_EVENT_TYPES} gefuehrten **benannten** Ereignisse
+ *   werden abonniert. Ein spaeter vom Server neu eingefuehrter benannter
+ *   Ereignistyp erreicht den Hook nicht (EventSource kennt keinen Platzhalter);
+ *   Rahmen ohne `event`-Feld kommen dagegen als `message` an und werden ueber
+ *   die Nutzlast zugeordnet.
+ * - Bei einem **HTTP-Fehlerstatus** (z. B. 401) schliesst der Browser die
+ *   `EventSource` endgueltig und verbindet **nicht** von selbst neu (anders als
+ *   beim reinen Netzabbruch). Fuer diesen Fall traegt die Rueckfall-Regel
+ *   (Tab-Rueckkehr, `online`) die Aktualisierung.
+ *
  * Rueckfall (F-CON-04 "Ohne Verbindung laedt die UI beim Zurueckkehren in den
  * Tab bzw. die App neu"): Beim Zurueckkehren in den Tab (`visibilitychange`,
  * sichtbar) und beim Wiederkehren des Netzes (`online`) werden alle Abfragen
@@ -30,6 +42,36 @@ import type { SseEvent, SseEventPayload, SseEventType } from '../api/types'
 
 /** Adresse des Ereignisstroms der eigenen API (F-UI-07). */
 export const EVENTS_URL = '/api/events'
+
+/** Minimale Sicht auf eine `EventSource` (fuer Tests injizierbar). */
+export interface EventSourceLike {
+  addEventListener(type: string, listener: (event: Event) => void): void
+  close(): void
+}
+
+/** Minimales Ziel fuer `addEventListener`/`removeEventListener` (fuer Tests). */
+export interface EventTargetLike {
+  addEventListener(type: string, listener: () => void): void
+  removeEventListener(type: string, listener: () => void): void
+}
+
+/** Sichtbarkeitsziel mit `visibilityState` (`document`, fuer Tests injizierbar). */
+export interface VisibilityTargetLike extends EventTargetLike {
+  visibilityState: DocumentVisibilityState
+}
+
+/** Abhaengigkeiten der Ereignisverbindung; alle bis auf `client` optional. */
+export interface ServerEventsOptions {
+  client: QueryClient
+  /** Adresse des Stroms; Standard {@link EVENTS_URL}. */
+  url?: string
+  /** Erzeugt die Quelle; Standard `new EventSource(url)`. */
+  createSource?: (url: string) => EventSourceLike
+  /** Ziel fuer `visibilitychange`; Standard `document`. */
+  visibilityTarget?: VisibilityTargetLike | null
+  /** Ziel fuer `online`; Standard `window`. */
+  onlineTarget?: EventTargetLike | null
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -86,6 +128,58 @@ export function invalidateForEvent(
 }
 
 /**
+ * Oeffnet den Ereignisstrom und verdrahtet Invalidierung und Rueckfall
+ * (F-UI-07, F-CON-04).
+ *
+ * Die Quelle, das Sichtbarkeitsziel und das Online-Ziel sind injizierbar, damit
+ * die Verdrahtung ohne Browser (Vitest, `node`) geprueft werden kann.
+ *
+ * @returns Eine Abmeldefunktion, die die Quelle schliesst und die Zuhoerer
+ *   entfernt (fuer den Aufraeumschritt des Effekts).
+ */
+export function connectServerEvents(options: ServerEventsOptions): () => void {
+  const { client } = options
+  const url = options.url ?? EVENTS_URL
+  const createSource = options.createSource ?? ((target: string) => new EventSource(target))
+  const visibility =
+    options.visibilityTarget ?? (typeof document === 'undefined' ? null : document)
+  const online = options.onlineTarget ?? (typeof window === 'undefined' ? null : window)
+
+  const source = createSource(url)
+  const onEvent = (event: Event): void => {
+    const message = event as MessageEvent<string>
+    const parsed = parseSseEvent(event.type, message.data, message.lastEventId)
+    if (parsed === null) {
+      return
+    }
+    invalidateForEvent(client, parsed.type, parsed.payload)
+  }
+  // Jeder Ereignistyp wird als benannter Rahmen zugestellt; ein Rahmen ohne
+  // `event`-Feld kommt als `message` und traegt den Typ in der Nutzlast.
+  for (const type of SSE_EVENT_TYPES) {
+    source.addEventListener(type, onEvent)
+  }
+  source.addEventListener('message', onEvent)
+
+  const reload = (): void => {
+    void client.invalidateQueries()
+  }
+  const onVisibility = (): void => {
+    if (visibility !== null && visibility.visibilityState === 'visible') {
+      reload()
+    }
+  }
+  visibility?.addEventListener('visibilitychange', onVisibility)
+  online?.addEventListener('online', reload)
+
+  return () => {
+    source.close()
+    visibility?.removeEventListener('visibilitychange', onVisibility)
+    online?.removeEventListener('online', reload)
+  }
+}
+
+/**
  * Verbindet die Oberflaeche mit dem Ereignisstrom (F-UI-07, F-CON-04).
  *
  * Muss innerhalb des `QueryClientProvider` verwendet werden. Ohne
@@ -100,38 +194,6 @@ export function useServerEvents(url: string = EVENTS_URL): void {
     if (typeof EventSource === 'undefined') {
       return
     }
-    const source = new EventSource(url)
-    const onEvent = (event: Event): void => {
-      const message = event as MessageEvent<string>
-      const parsed = parseSseEvent(event.type, message.data, message.lastEventId)
-      if (parsed === null) {
-        return
-      }
-      invalidateForEvent(client, parsed.type, parsed.payload)
-    }
-    // Jeder Ereignistyp wird als benannter Rahmen zugestellt; ein Rahmen ohne
-    // `event`-Feld kommt als `message` und traegt den Typ in der Nutzlast.
-    for (const type of SSE_EVENT_TYPES) {
-      source.addEventListener(type, onEvent)
-    }
-    source.addEventListener('message', onEvent)
-    return () => source.close()
+    return connectServerEvents({ client, url })
   }, [client, url])
-
-  useEffect(() => {
-    const reload = (): void => {
-      void client.invalidateQueries()
-    }
-    const onVisibility = (): void => {
-      if (document.visibilityState === 'visible') {
-        reload()
-      }
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    window.addEventListener('online', reload)
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('online', reload)
-    }
-  }, [client])
 }

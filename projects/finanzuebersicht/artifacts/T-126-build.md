@@ -1,29 +1,60 @@
 # T-126 Evidenz: SSE-Anbindung im Frontend (F-UI-07, F-CON-04)
 
 Datum: 2026-11-29, Branch `m5/develop`, Risiko medium.
+Nachtrag nach Verifier-FAIL: Der Nachweis in `tests/e2e/test_sse_ui.py` wurde auf
+einen echten, beobachtbaren Refetch umgestellt (vorher nur Verbindungsaufbau);
+zusaetzlich Hook-Test und Negativkontrolle.
 
 ## Umfang
 
 Neu/geaendert (nur eigener Scope):
 
-- `frontend/src/api/events.ts` (neu): reine Funktion `eventToQueryKeys(type, payload)`
+- `frontend/src/api/events.ts`: reine Funktion `eventToQueryKeys(type, payload)`
   fuer alle Ereignisarten (`transaction.changed`, `account.changed`, `group.changed`,
   `account.deleted`, `duplicate.changed`, `import.finished`, `sync.status`,
   `sync.tan_required`, `sync.tan_answered`, `resync`); `resync` und unbekannte Typen
   laden alles neu (`RELOAD_ALL`); zusaetzlich `SSE_EVENT_TYPES`.
-- `frontend/src/hooks/useServerEvents.ts` (neu): `EventSource` auf `/api/events`,
-  Invalidierung je Ereignis ueber den Query-Client; Wiederverbindung ueber den
-  Browser-Standard der `EventSource` (der Browser sendet `Last-Event-ID` selbst,
-  die Quelle wird bei Fehlern bewusst nicht geschlossen); Rueckfall-Neuladen bei
-  `visibilitychange` (Tab sichtbar) und `online` (F-CON-04). Reine Helfer
-  `parseSseEvent` und `invalidateForEvent`.
+- `frontend/src/hooks/useServerEvents.ts`: oeffnet `EventSource` auf `/api/events`
+  und invalidiert je Ereignis ueber den Query-Client. Die Verdrahtung liegt in der
+  injizierbaren Funktion `connectServerEvents` (Quelle, Sichtbarkeits- und
+  Online-Ziel injizierbar), damit sie ohne Browser testbar ist. Wiederverbindung
+  ueber den Browser-Standard der `EventSource` (`Last-Event-ID`; die Quelle wird bei
+  Fehlern bewusst nicht geschlossen); Rueckfall-Neuladen bei `visibilitychange`
+  (Tab sichtbar) und `online` (F-CON-04). Reine Helfer `parseSseEvent`,
+  `invalidateForEvent`.
 - `frontend/src/app/providers.tsx`: `ServerEventsBridge` haengt `useServerEvents`
   innerhalb des `QueryClientProvider` ein (einzige Aenderung dort).
-- `frontend/src/api/events.test.ts` (neu): Vitest je Ereignisart plus Helfer.
-- `tests/e2e/test_sse_ui.py` (neu): Browser-E2E, zwei Sitzungen.
+- `frontend/src/api/events.test.ts`: Vitest je Ereignisart plus Helfer.
+- `frontend/src/hooks/useServerEvents.test.ts` (neu): fokussierter Hook-Test ohne
+  DOM - Abonnement, Invalidierung, `resync`, Rueckfall (`visibilitychange`/`online`),
+  Aufraeumen, Grenze "unbekanntes benanntes Ereignis nicht abonniert".
+- `tests/e2e/test_sse_ui.py`: Browser-E2E, zwei Sitzungen.
 
 Nicht geaendert: `package.json`/Lockfile, `keys.ts`, `types.ts`, `queryClient.ts`,
-`client.ts`, Routen/Panes, Backend.
+`client.ts`, Routen/Panes, Backend, SPEC.md.
+
+## Korrigierter Nachweis (Kern der Verifier-Auflage)
+
+`tests/e2e/test_sse_ui.py::test_zweiter_kontext_aktualisiert_ohne_neuladen` am
+**aktiven** Query der Buchungsliste (T-129, `/konten/{id}`):
+
+1. Kontext A laedt `/konten/{accountId}` → aktive Abfrage
+   `['transactions','account',{id},{period:'all'}]` und eine dauerhafte
+   `/api/events`-Verbindung (`Accept: text/event-stream`).
+2. In Kontext A wird **vor** dem Ausloesen auf einen neuen Refetch
+   `GET /api/accounts/{id}/transactions` gewartet (`expect_request`).
+3. Kontext B setzt per API das Kennzeichen `geprueft`
+   (`PUT /api/transactions/{id}/checked`, Setz-Semantik) → Server meldet
+   `transaction.changed`.
+4. Belegt danach: neue Liste-Anfrage in A erfolgt, Dokument **nicht** neu geladen
+   (`navigation.length == 1`), **keine** zweite Ereignisverbindung
+   (`/api/events`-Anfragen == 1), und die Liste zeigt eine `geprueft`-Marke mehr
+   (die Marke stammt nur aus dem neu geladenen Listenstand).
+
+**Negativkontrolle:** Mit voruebergehend entferntem `<ServerEventsBridge />` und
+Neubau schlagen beide E2E-Tests fehl (`Page.expect_request: Timeout`) - der Test
+ist also sensitiv fuer die SSE-Verdrahtung und besteht nicht durch einen
+Fokus-/Sichtbarkeits-Refetch. Danach wieder hergestellt und neu gebaut.
 
 ## Verifikationsplan
 
@@ -35,25 +66,27 @@ Nicht geaendert: `package.json`/Lockfile, `keys.ts`, `types.ts`, `queryClient.ts
 Ergebnis: bestanden
 ```
 
-Einzelbelege (frontend/):
+Einzelbelege (frontend/): `npm run lint` und `npm run typecheck` ohne Ausgabe;
+`npm test` (Vitest) = **10 Testdateien, 82 Tests bestanden**; `npm run build` bestanden.
 
-- `npm run lint` = keine Ausgabe (keine Fehler/Warnungen)
-- `npm run typecheck` (`tsc --noEmit`) = keine Ausgabe
-- `npm test` (Vitest) = **9 Testdateien, 74 Tests bestanden**
-- `npm run build` (vite build) = bestanden
+## Browser-E2E
 
-## Browser-E2E (Nachweis der Verdrahtung)
+- `uv run pytest tests/e2e/test_sse_ui.py -m e2e -q` = **2 passed** (14,8 s).
+- `python scripts/validate.py e2e` (relevanter Block) = **17 gesammelt; 17 passed**
+  (84,1 s), bestanden.
+- `uv run ruff check`/`ruff format --check tests/e2e/test_sse_ui.py` = sauber.
 
-`uv run pytest tests/e2e/test_sse_ui.py -m e2e -q` = **2 passed** (17,46 s):
-die App baut genau eine dauerhafte Verbindung zu `GET /api/events`
-(`Accept: text/event-stream`) auf; eine via `POST /api/accounts` ausgeloeste
-Aenderung in Sitzung B erreicht Sitzung A, ohne dass A das Dokument neu laedt
-oder die Ereignisverbindung neu aufbaut.
+## Randbefunde (dokumentiert in `improve.md`)
 
-Attribution `validate.py e2e` (Block, rot): **17 passed, 1 error**; der Fehler
-liegt ausschliesslich in der fremden, noch unfertigen Datei
-`tests/e2e/test_detail_pane.py` (T-130, untracked) - Teardown-Waechter meldet
-einen 409 als Konsolenfehler. `tests/e2e/test_sse_ui.py` ist gruen.
+- **Unbekannte benannte Ereignisse:** Nur die in `SSE_EVENT_TYPES` gefuehrten
+  Ereignisse werden abonniert; `EventSource` kennt keinen Platzhalter. Ein spaeter
+  neu eingefuehrter benannter Typ erreicht den Hook nicht (Rahmen ohne
+  `event`-Feld kommen als `message` und werden ueber die Nutzlast zugeordnet).
+- **HTTP-Fehlerstatus und Reconnect:** Bei einem HTTP-Fehlerstatus (z. B. 401)
+  schliesst der Browser die `EventSource` endgueltig und verbindet nicht von selbst
+  neu (anders als beim reinen Netzabbruch). Fuer diesen Fall traegt die
+  Rueckfall-Regel (Tab-Rueckkehr, `online`) die Aktualisierung; fuer M10 (Sitzungen)
+  ggf. eine gezielte Reconnect-Strategie ergaenzen.
 
 ## Requirements
 
@@ -64,7 +97,6 @@ TAN-Dialog folgt M6.
 
 ## Offen / Abgrenzung
 
-- Die zellgenaue UI-Wirkung (Marker in der Zeile) weist `plan.md` T-132
-  (`tests/e2e/test_row_markers.py`) zu; bis dahin prueft `test_sse_ui.py` die
-  Verdrahtung und das Neuladen-Verhalten der Sitzung.
-- Risiko medium: unabhaengige `verifier`-Pruefung folgt auf dem committeten Stand.
+- Das Umschalten der Marke in der Zeile selbst (F-BUC-04) folgt mit T-132; dieser
+  Nachweis prueft die SSE-Wirkung ueber Refetch und Anzeige-Marke.
+- Risiko medium: unabhaengige `verifier`-Pruefung.
