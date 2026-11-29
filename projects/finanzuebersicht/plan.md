@@ -232,3 +232,59 @@ Hinweise:
   `iban_masked`; T-141 ergaenzt das Feld `iban`. **T-127 zeigt `iban` vollstaendig (formatiert in Vierergruppen)**.
   Das gilt abweichend vom DoD-Wortlaut "maskierte IBAN" in T-127; die Task-Datei bleibt unveraendert.
 - Offene Owner-Eingaben (keine Blockade): Bank-Icons als Dateien (bis dahin Initialen-Avatar nach F-KTO-08 (3)).
+
+## M6 Taskplan (G-007, T-142 bis T-161)
+
+DEV-Branch `m6/develop`. Abnahme: `validate.py m6` = m0..m5 plus Block `e2e-m6` (Browser-E2E unter `tests/e2e/m6/`).
+Der M5-Block `e2e` (177 s) bleibt unveraendert und sammelt `tests/e2e/m6` nicht mit, damit jeder Befehl < 300 s bleibt.
+Abnahmeplan in Bloecken (m3, roundtrip, perf, concurrency, api-e2e, frontend, e2e, e2e-m6).
+
+Befunde aus der Planung, die Tasks ausloesen:
+- "Alle" (F-SEL-01) bezieht sich auf die ganze gefilterte Liste; die Liste ist paginiert und virtuell. Es fehlt eine Route,
+  die alle Treffer als IDs mit Version und Betrag liefert (T-143, begrenzt auf `api_max_batch_size`, mit `truncated`).
+- Die UI kann den PIN-Bedarf je Bankzugang nicht erkennen: Kontenliste ohne `store_pin`, keine lesende Liste der
+  Bankzugaenge (Improve-Eintrag T-112). T-144 liefert sie und prueft die Sync-Ereignis-Nutzlast (`job_id`).
+- Die UI-E2E-Fixture kennt kein Fake-FinTS und keinen Server ohne dev_mode (Improve-Eintraege T-122/T-130). T-142.
+- App-weiter Toast fehlt (Improve-Eintrag T-130); Konfliktdialog mit beiden Staenden fehlt (F-CON-02). T-146.
+
+Abgrenzung zu M7 (nichts davon in M6, auch keine toten Schaltflaechen): Kontenpflege und Kontomenue, Anlage-Assistenten,
+Dubletten-Aufloesung (Verdachtsdubletten im Import nur als Hinweis), Wisch-Aktionen, Langdruck-Auswahlmodus,
+Herunterziehen, Fehler-Mapping-Pflege (F-SYN-09), Badge ungepruefter Buchungen, Statusseite.
+F-SYN-01/02/05/08 und F-IMP-02..07 stehen nicht in der M6-Zeile der Tabelle, sind aber die UI-Teile von F-SYN-04 bzw.
+F-IMP-01 und werden deshalb hier gebaut.
+
+Entscheidungen fuer `decisions.md` (traegt der jeweilige Task ein):
+- T-145: Filter- und Ansichtszustand liegt in der URL (Verlauf, Neuladen, Export der aktuellen Ansicht nach F-EXP-02).
+  Suchbegriff oder abweichende Sortierung zeigt eine flache Trefferliste (`/api/search`), sonst bleibt die Tagesliste
+  mit Filtern (Listen-API kennt keine Sortierung). Alle Konten unter `/suche`.
+- T-154: `note_set` im Batch sendet immer die Versionen der Auswahl (F-CON-02); checked/reconciled ohne Version
+  (Setz-Semantik, F-CON-01). Klaert Improve-Eintrag T-110.
+- T-151/T-153: PIN und TAN nur im Komponenten-Speicher bis zum Absenden, nie in URL, localStorage oder Query-Cache.
+
+| Welle | Tasks | Abhaengig von | Risiko |
+|---|---|---|---|
+| 1 | T-142 E2E-Infrastruktur (Block e2e-m6, Fake-FinTS, dev_mode-Schalter), T-143 Auswahl-Aufloesung (Backend), T-144 Bankzugaenge lesend + Ereignis-Nutzlast (Backend) | - | low, medium, medium |
+| 2 | T-145 URL-Ansichtszustand, alle M6-Typen, Einschubdateien, T-146 Dialog, app-weiter Toast, Konfliktdialog | T-143/T-144 bzw. - | low, low |
+| 3 | T-147 Listen-Toolbar (Suche, Zeitraum, Zusatzfilter), T-148 Suchtreffer (Sortierung, Bereich, Summe), T-149 Abstimmungskopf | T-142/T-145 | low, low, low |
+| 4 | T-150 Auswahl-Kern + Auswahlleiste, T-151 Sync-Anstoss + PIN + Jobstatus, T-152 Export-Dialog | T-143/T-148 bzw. T-144/T-146 bzw. T-146/T-147 | low, medium, low |
+| 5 | T-153 TAN-Dialog alle Sitzungen, T-154 Auswahl-Detail + Batch, T-155 Import-Assistent I (Datei, Erkennung) | T-151 bzw. T-150/T-152 bzw. T-146/T-147 | medium, medium, low |
+| 6 | T-156 Import-Assistent II (Zuordnung, Vorlagen), T-157 Externe Referenz + Konfliktdialog im Detail | T-155 bzw. T-146 | low, medium |
+| 7 | T-158 Import-Assistent III (Vorschau, Wiederherstellung, Import, Protokoll) | T-156 | low |
+| 8 | T-159 E2E Desktop Fachablauf, T-160 E2E Mobile | Welle 3-7 | medium, medium |
+| 9 | T-161 M6-Abnahme und Aufraeumen | alle T-142..T-160 | medium |
+
+Hinweise:
+- Hoechstens drei Builder je Welle, jeder in einem eigenen Worktree; Claim gezielt per `task-set <T> running`.
+- E2E-Tasks fuehren T-142 in `depends_on` (Lehre aus M5: Wellen-Gate ausserhalb von `depends_on` vermeiden).
+- Schnitt nach Dateien: T-145 legt `features/toolbar/ListToolbar.tsx` und `features/search/SearchResults.tsx` als
+  Einschub an und aendert als einziger `api/types.ts`/`api/keys.ts`. Menue-Eintraege der Toolbar steckt die Registry
+  `features/toolbar/menuEntries.ts` zusammen; T-151 (Sync), T-152 (Export) und T-155 (Import) ergaenzen je eine Zeile
+  (T-151 und T-152 in derselben Welle: hunkweise stagen). T-155 legt `StepMapping.tsx`/`StepPreview.tsx` als Einschub an.
+- `features/empty/EmptyTransactions.tsx` aendern T-151 (Welle 4) und T-155 (Welle 5) nacheinander;
+  `routes/DetailPane.tsx` aendern T-146 (Welle 2) und T-154 (Welle 5); `app/providers.tsx` T-146 und T-153.
+- Integrationspruefung je Welle: nach jeder Welle `validate.py frontend`, `e2e` und `e2e-m6` gegen den integrierten Stand
+  (Lehre M5: Nahtfehler wie GroupCard/axe erst bei der Abnahme).
+- Welle 6/7 sind schmal, weil der Import-Assistent eine Kette ist; T-157 laeuft dort parallel.
+- Routing wie M5: Builder DeepSeek V4.1 Flash (Effort max), Verifier Claude Sonnet 5.5 (Effort medium) fuer alle
+  medium-Tasks; low-Tasks schliessen nach gruenem Verifikationsplan ab.
+- Offene Owner-Eingaben (keine Blockade): Finanzblick-CSV-Beispiel (Standard-Exportprofil bleibt unbelegt).

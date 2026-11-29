@@ -2,6 +2,12 @@
 
 ## Next actions
 
+- **M6 geplant (G-007, T-142..T-161).** 20 Tasks in 9 Wellen, je Welle hoechstens drei Builder in eigenen Worktrees
+  (Plan: `plan.md` Abschnitt "M6 Taskplan"). Start mit Welle 1: T-142 (E2E-Infrastruktur, Block `e2e-m6`,
+  Fake-FinTS-Fixture), T-143 (Auswahl-Aufloesung `GET /api/search/selection`), T-144 (Bankzugaenge lesend, PIN-Bedarf,
+  Sync-Ereignis-Nutzlast). Claim gezielt per `task-set <T> running`. Nach jeder Welle `validate.py frontend`, `e2e` und
+  `e2e-m6` gegen den integrierten Stand fahren.
+
 - **T-140 abgeschlossen (M5-Abnahme und Aufraeumen; Risiko medium; letzter M5-Task).** Claim per `python hx.py task-set finanzuebersicht T-140 running`. Der Abnahmeplan lief Block fuer Block gruen: `m3` 273 s, `roundtrip` 3 s, `perf` 33 s, `concurrency` 35 s, `api-e2e` 98 s, `frontend` 28 s, `e2e` 177 s (je < 300 s); zusaetzlich `validate.py m5` monolithisch 673 s. T-118 und T-127 waren noch `running` und wurden finalisiert - T-140 ist damit der einzige nicht-terminale Task. Behobene Aufraeum-Befunde: (1) `m0: hx.py status` brach auf cp1252 ab, weil die Improve-Queue selbst das Zeichen U+2716 enthielt; Zitat in `improve.md` jetzt ASCII, `hx.py status` = Exit 0. (2) axe-core "list" (serious) auf `/`: die mit T-127 integrierte `GroupCard` rendert `<a>` direkt im `<ul>`; jedes Mitglied in `<li>` gekapselt (`frontend/src/features/accounts/GroupCard.tsx`). (3) Formatdrift in vier M5-E2E-Dateien behoben. (4) `e2e`-Block dauerte 401 s (> Harness-VERIFY_TIMEOUT 300 s): `check_e2e` faehrt die 70 Tests jetzt in drei parallelen Gruppen (vorab ein sequenzieller Warmlauf fuer den einmaligen Frontend-Bau), 177 s, Standardbibliothek, `test_validate_stage_m5.py` gruen. `test_requirement_refs.py` um M5-IDs und Frontend-Vitest-Quellen erweitert; neuer Guard-Test `tests/unit/test_frontend_review_guard.py` (F-DES-07/09, keine Fremdanfragen). `.vscode/launch.json` um "Frontend (npm run dev)" (N-OPS-01). Review-Checkliste gruen (keine Secrets, kein rohes SQL, keine Kategorien/Ueberweisungen, read-only FinTS, Token-/Touch-Regeln, `require_user`). SPEC.md unveraendert. Evidenz: `artifacts/T-140-abnahme.md` und `artifacts/T-140-*.txt`. Naechster Schritt: unabhaengige verifier-Pruefung (Risiko medium), danach `weiter mit M6`; Merge nach `main` nur nach `task-approve`.
 
 - **T-138 abgeschlossen (M5 Welle 8, E2E Desktop Fachablauf + Layout 3/2/1 Spalten;

@@ -1,10 +1,10 @@
 # Status finanzuebersicht
 
-_generated 2026-11-29T19:23:36Z_
+_generated 2026-11-29T19:51:57Z_
 
-Tasks: pending=0, running=0, done=137, failed=0, blocked=0, cancelled=4
+Tasks: pending=20, running=0, done=137, failed=0, blocked=0, cancelled=4
 
-Verified complete: 137/141; retry rate 0.04; learnings 88; events 578
+Verified complete: 137/161; retry rate 0.04; learnings 88; events 599
 
 ## now
 
@@ -12,11 +12,29 @@ Verified complete: 137/141; retry rate 0.04; learnings 88; events 578
 
 ## next
 
-- (empty)
+- [ ] T-142 M6 E2E-Infrastruktur: Block e2e-m6, Stufe m6, Fake-FinTS-Server und dev_mode-Schalter in der Fixture
+- [ ] T-143 M6 Auswahl-Aufloesung: alle Treffer eines Filters als IDs mit Version und Betrag (F-SEL-01, F-CON-02)
+- [ ] T-144 M6 Bankzugaenge lesend auflisten (PIN-Bedarf je Zugang) und Sync-Ereignis-Nutzlast pruefen (F-SYN-01/04/08)
+- [ ] T-146 M6 Dialog-Baustein, app-weiter Toast und Konfliktdialog mit beiden Staenden (F-CON-02)
 
 ## blocked
 
-- (empty)
+- [ ] T-145 M6 Frontend-Grundlagen: Ansichtszustand in der URL, API-Typen und Einschubdateien fuer Toolbar und Suche: waiting on T-143,T-144
+- [ ] T-147 M6 Listen-Toolbar: Suchfeld, Zeitraumfilter, Zusatzfilter (F-SUC-01/04/07, F-ABS-04): waiting on T-142,T-145
+- [ ] T-148 M6 Suchtreffer: flache Liste mit Sortierung, Bereich Konto/Gruppe/alle, Summe (F-SUC-01..05, F-UI-06): waiting on T-142,T-145
+- [ ] T-149 M6 Abstimmungskopf je Konto und Gruppe (F-ABS-03): waiting on T-142,T-145
+- [ ] T-150 M6 Auswahl-Kern: Checkbox, 'Alle', Auswahlleiste mit Summe, fixiert auf Mobile (F-SEL-01/02): waiting on T-142,T-143,T-148
+- [ ] T-151 M6 Sync-Anstoss: Batch-Sync, Einzel-Sync, PIN-Abfrage, Jobstatus und Klartext-Ergebnis (F-SYN-01/02/05/08 UI): waiting on T-142,T-144,T-146
+- [ ] T-152 M6 Export-Dialog: Konto, Gruppe, Suchtreffer als CSV/JSON/Markdown, CSV-Profile, Zwischenablage (F-EXP-01..05): waiting on T-142,T-146,T-147
+- [ ] T-153 M6 TAN-Dialog: Challenge, TAN-Eingabe, App-Freigabe, Abbruch, Timeout, alle Sitzungen (F-SYN-04, F-SYN-10): waiting on T-151
+- [ ] T-154 M6 Auswahl-Detail und Batch-Aktionen mit Ergebnis je Buchung (F-DET-02, F-SEL-03, F-ABS-02, F-CON-03): waiting on T-150,T-152
+- [ ] T-155 M6 Import-Assistent I: Einstieg, Datei waehlen, Formaterkennung mit Korrektur (F-IMP-01/02/04): waiting on T-142,T-146,T-147
+- [ ] T-156 M6 Import-Assistent II: Zuordnung und Vorlagen (F-IMP-03, F-IMP-05): waiting on T-155
+- [ ] T-157 M6 Detail: externe Referenz pflegen und Konfliktdialog fuer Notiz und Referenz (F-ABS-05, F-CON-02): waiting on T-142,T-146
+- [ ] T-158 M6 Import-Assistent III: Vorschau je Zeile, Wiederherstellungs-Option, Import und Protokoll (F-IMP-06/07): waiting on T-156
+- [ ] T-159 M6 E2E Desktop Fachablauf (Suche, Auswahl, Batch, Export, Import, Sync mit TAN, Konflikte): waiting on T-149,T-153,T-154,T-157,T-158
+- [ ] T-160 M6 E2E Mobile mit Touch: neue Bedienelemente, Bottom-Sheets, fixierte Auswahlleiste, Dialoge (F-MOB-02/06/12/13): waiting on T-149,T-153,T-154,T-157,T-158
+- [ ] T-161 M6 Abnahme und Aufraeumen (validate m6 in Bloecken, Review-Checkliste, Handoff): waiting on T-142,T-143,T-144,T-145,T-146,T-147,T-148,T-149,T-150,T-151,T-152,T-153,T-154,T-155,T-156,T-157,T-158,T-159,T-160
 
 ## improve
 
