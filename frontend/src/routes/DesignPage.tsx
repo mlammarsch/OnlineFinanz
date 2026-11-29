@@ -198,7 +198,7 @@ function Catalog() {
       <Section title="Komponenten">
         <div className="flex flex-col gap-4">
           <Row title="Schaltflaechen">
-            <Button>Primaer</Button>
+            <Button data-testid="design-button">Primaer</Button>
             <Button variant="secondary">Sekundaer</Button>
             <Button variant="ghost">Geist</Button>
             <Button disabled>Deaktiviert</Button>
@@ -215,7 +215,7 @@ function Catalog() {
           </Row>
 
           <Row title="Karten">
-            <Card className="w-48">
+            <Card data-testid="design-card" className="w-48">
               <p className="text-body font-semibold">Karte</p>
               <p className="text-small text-text-secondary">Normale Flaeche</p>
             </Card>
