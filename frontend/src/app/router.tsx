@@ -7,21 +7,24 @@ import DesignPage from '../routes/DesignPage'
 import DetailPane from '../routes/DetailPane'
 import SetupPlaceholder from '../routes/SetupPlaceholder'
 import TransactionsPane from '../routes/TransactionsPane'
+import { cn } from '../components/ui/focusRing'
 import { ThemeSwitcher } from './providers'
+import { StackNavigator } from './StackNavigator'
 
 /**
  * Routing und App-Shell der Finanzuebersicht (F-UI-01, F-UI-03).
  *
  * React Router im Library-Modus (D6): jeder Navigationsschritt ist ein eigener
  * Verlaufseintrag, damit die Zurueck-Geste und der Browser-Zurueck funktionieren
- * (F-MOB-05, Ausbau folgt mit T-137). Die Shell zeigt die drei Bereiche
- * Konten | Buchungen | Details:
+ * (F-MOB-05). Die Shell zeigt die drei Bereiche Konten | Buchungen | Details:
  *
  * - ab 1280 px (xl) drei Spalten,
  * - 768-1279 px (md) zwei Spalten, Details als ein-/ausblendbare Seitenleiste,
- * - unter 768 px eine Spalte je Route mit Zurueck-Schaltflaeche oben links.
+ * - unter 768 px eine Spalte je Route als Stapel mit Slide-Uebergang
+ *   ({@link StackNavigator}, T-137).
  *
- * Die Bereichsdateien sind Platzhalter; ihre Inhalte folgen mit T-127/T-129/T-130.
+ * Der Kopf und die Leisten beruecksichtigen die sicheren Bereiche des Geraets
+ * (Notch, Home-Indikator; F-MOB-12).
  */
 
 type ActivePane = 'accounts' | 'transactions' | 'detail'
@@ -92,14 +95,35 @@ function Shell() {
     }
   }
 
+  // Zurueck-Schaltflaeche oben links (F-MOB-05): Geht im Verlauf zurueck, wenn es
+  // einen vorigen Eintrag gibt (dann greift auch der Stapel-Slide); bei einem
+  // direkten Einstieg ohne Verlauf fuehrt sie zum Elternbereich.
+  const goBack = (): void => {
+    const state = window.history.state as { idx?: number } | null
+    if ((state?.idx ?? 0) > 0) {
+      navigate(-1)
+    } else if (parentPath !== null) {
+      navigate(parentPath)
+    }
+  }
+
   return (
     <div className="flex h-dvh flex-col bg-background text-text-primary">
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface-1 px-3 py-2">
+      <header
+        data-testid="app-header"
+        className={cn(
+          'flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface-1 pb-2',
+          // Sichere Bereiche oben und an den Seiten (Notch, F-MOB-12).
+          'pt-[calc(var(--spacing)*2+env(safe-area-inset-top))]',
+          'pl-[calc(var(--spacing)*3+env(safe-area-inset-left))] pr-[calc(var(--spacing)*3+env(safe-area-inset-right))]',
+        )}
+      >
         <div className="flex min-w-0 items-center gap-2">
           {parentPath !== null ? (
             <button
               type="button"
-              onClick={() => navigate(parentPath)}
+              data-testid="stack-back"
+              onClick={goBack}
               aria-label="Zurueck"
               className="inline-flex items-center rounded-control px-2 py-1 text-text-secondary md:hidden touch:min-h-12 touch:min-w-12"
             >
@@ -126,7 +150,7 @@ function Shell() {
         </div>
       </header>
 
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+      <StackNavigator>
         <section aria-label="Konten" className={accountsClasses(activePane === 'accounts')}>
           <AccountsPane />
         </section>
@@ -136,7 +160,7 @@ function Shell() {
         <section aria-label="Details" className={detailClasses(onDetail, panelVisible)}>
           <DetailPane />
         </section>
-      </div>
+      </StackNavigator>
     </div>
   )
 }

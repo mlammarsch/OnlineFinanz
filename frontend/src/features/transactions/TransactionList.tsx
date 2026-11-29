@@ -187,7 +187,7 @@ export function TransactionList({ scope, showAccountName = false }: TransactionL
         data-testid="transaction-scroll"
         data-loaded-rows={loadedRows}
         data-loaded-days={loadedDays}
-        className="min-h-0 flex-1 overflow-y-auto"
+        className="min-h-0 flex-1 overflow-y-auto pb-[calc(var(--spacing)*6+env(safe-area-inset-bottom))]"
       >
         <TransactionsHeader head={first.head} />
         <OrdersSection />
