@@ -175,13 +175,33 @@ def test_resolve_frontend_dist_lehnt_fehlend_ab(tmp_path: Path) -> None:
 
 
 def test_config_standard_und_env_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """D6: frontend_dist hat Standard ``frontend/dist`` und ist per FRONTEND_DIST setzbar."""
+    """D6: frontend_dist hat den Projektwurzel-Standard und ist per FRONTEND_DIST setzbar."""
 
-    from finue.config import Settings as Config
+    from finue.config import DEFAULT_FRONTEND_DIST, PROJECT_ROOT, Settings as Config
 
-    assert Config.model_fields["frontend_dist"].default == Path("frontend/dist")
+    assert Config.model_fields["frontend_dist"].default == DEFAULT_FRONTEND_DIST
+    assert DEFAULT_FRONTEND_DIST == PROJECT_ROOT / "frontend" / "dist"
+    assert DEFAULT_FRONTEND_DIST.is_absolute()
 
     monkeypatch.setenv("FRONTEND_DIST", str(tmp_path))
     get_settings.cache_clear()
     assert get_settings().frontend_dist == tmp_path
     get_settings.cache_clear()
+
+
+def test_standard_findet_projektwurzel_unabhaengig_vom_arbeitsverzeichnis(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D6/T-119-Verifierbefund: der Standardpfad ist CWD-unabhaengig (Projektwurzel/dist)."""
+
+    from finue.config import DEFAULT_FRONTEND_DIST, Settings as Config
+
+    monkeypatch.delenv("FRONTEND_DIST", raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    settings = Config(database_url="sqlite:///:memory:")
+
+    assert settings.frontend_dist == DEFAULT_FRONTEND_DIST
+    # Der Standard zeigt auch aus einem fremden Arbeitsverzeichnis auf <Wurzel>/frontend/dist.
+    assert settings.frontend_dist == (DEFAULT_FRONTEND_DIST.parent.parent / "frontend" / "dist")
+    assert Path("frontend/dist").resolve() != settings.frontend_dist

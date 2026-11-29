@@ -6,10 +6,19 @@ Implementiert N-DB-01 (kein rohes SQL), N-OPS-05 (Konfigurationsstandards) und N
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Projektwurzel aus der Paketlage ableiten (backend/finue/config.py ->
+# parents[2] = Projektwurzel). So findet der Standardpfad des gebauten Frontends
+# die Wurzel unabhaengig vom aktuellen Arbeitsverzeichnis des Prozesses (D6,
+# T-119-Verifierbefund). ``migrate.py`` nutzt dasselbe Muster fuer ``alembic.ini``.
+PROJECT_ROOT: Final[Path] = Path(__file__).resolve().parents[2]
+
+# Standardverzeichnis des gebauten Frontends relativ zur Projektwurzel.
+DEFAULT_FRONTEND_DIST: Final[Path] = PROJECT_ROOT / "frontend" / "dist"
 
 
 class Settings(BaseSettings):
@@ -24,10 +33,12 @@ class Settings(BaseSettings):
 
     data_dir: Path = Field(default=Path("./data"), description="Datenverzeichnis")
     frontend_dist: Path = Field(
-        default=Path("frontend/dist"),
+        default=DEFAULT_FRONTEND_DIST,
         description=(
-            "Verzeichnis des gebauten Frontends (D6, Produktion). Standard relativ zur "
-            "Projektwurzel; im Container per Umgebungsvariable FRONTEND_DIST ueberschreibbar. "
+            "Verzeichnis des gebauten Frontends (D6, Produktion). Standard ist der "
+            "absolute Pfad ``<Projektwurzel>/frontend/dist`` und damit unabhaengig vom "
+            "aktuellen Arbeitsverzeichnis; im Container/bei Bedarf per Umgebungsvariable "
+            "FRONTEND_DIST ueberschreibbar (absolut oder relativ zum Arbeitsverzeichnis). "
             "Fehlt das Verzeichnis, startet die App ohne statische Auslieferung (nur API)."
         ),
     )
