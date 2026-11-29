@@ -303,6 +303,16 @@ CONTRACT: dict[str, RouteContract] = {
         kind="aktion",
         reason="Einzelne Sitzung abmelden, idempotent (F-CON-06)",
     ),
+    "/api/app-info": RouteContract(
+        frozenset({"GET"}),
+        kind="lesen",
+        reason="Version, Entwicklungsmodus und Kontenvorhandensein ohne Geheimnisse (F-UI-05, F-DES-10)",
+    ),
+    "/api/dev/demo": RouteContract(
+        frozenset({"POST"}),
+        kind="aktion",
+        reason="Demo-Bestand im Entwicklungsmodus laden, 404 ohne Modus, 409 bei vorhandenen Konten (F-UI-05)",
+    ),
     "/api/sync": RouteContract(
         frozenset({"POST"}),
         kind="aktion",

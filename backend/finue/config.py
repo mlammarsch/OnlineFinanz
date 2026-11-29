@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -43,6 +43,15 @@ class Settings(BaseSettings):
         description=(
             "Anmeldung erzwingen. In M4 ist die Auth-Naht require_user ohne Pruefung aktiv; "
             "die tatsaechliche Anmeldung folgt mit N-SEC-04 in M10."
+        ),
+    )
+    dev_mode: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("FINUE_DEV_MODE", "DEV_MODE", "dev_mode"),
+        description=(
+            "Entwicklungsmodus (FINUE_DEV_MODE, Standard aus). Nur wenn aktiv, laedt "
+            "POST /api/dev/demo den Demo-Bestand; GET /api/app-info meldet den Schalter "
+            "an das Frontend (F-UI-05, F-DES-10)."
         ),
     )
     api_default_page_size: int = Field(

@@ -922,6 +922,8 @@ Zentral in `backend/finue/config.py`:
   `/api/events`, F-CON-04).
 - `api_sse_queue_size` = 256 (gepufferte Ereignisse je SSE-Client; ein Ueberlauf
   liefert `resync` statt Speicherwachstum, F-CON-04).
+- `dev_mode` = aus (Entwicklungsmodus; per `FINUE_DEV_MODE` an. Nur dann laedt
+  `POST /api/dev/demo` den Demo-Bestand, F-UI-05).
 
 ## Ereignisse (F-CON-04)
 
@@ -1026,6 +1028,45 @@ bis dahin werden Sitzungszeilen in Tests direkt erzeugt.
   Content`.
 - `token_hash` verlaesst das Backend nie: die DTOs tragen nur ID, Geraetetext
   und Zeitpunkte; es wird nichts protokolliert (N-SEC-02).
+
+## Entwicklungsmodus und App-Info (F-UI-05, F-DES-10)
+
+Die Fachlogik liegt in `backend/finue/services/dev.py`, der Router
+`backend/finue/api/dev.py` uebersetzt nur HTTP. Beide Routen haengen an der
+Auth-Naht. Der Entwicklungsmodus ist eine Server-Einstellung
+(`dev_mode`, per `FINUE_DEV_MODE`, Standard aus); das Frontend fragt ihn ueber
+`GET /api/app-info` ab (nicht ueber `import.meta.env`), damit die E2E-Tests den
+Produktionsbuild gegen einen Server im Entwicklungsmodus fahren koennen.
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/api/app-info` | Version, Entwicklungsmodus und Kontenvorhandensein ohne Geheimnisse (F-UI-05) |
+| POST | `/api/dev/demo` | Demo-Bestand im Entwicklungsmodus laden; 404 ohne Modus, 409 bei vorhandenen Konten (F-UI-05) |
+
+`GET /api/app-info` liefert nur drei Felder und keine Geheimnisse (N-SEC-02):
+
+```json
+{ "version": "0.1.0", "dev_mode": false, "has_accounts": true }
+```
+
+- `version` stammt aus `finue.__version__` (nicht dupliziert).
+- `dev_mode` spiegelt die Server-Einstellung `dev_mode`.
+- `has_accounts` ist wahr, sobald mindestens ein Konto existiert (aktiv oder
+  archiviert); die Startseite zeigt darauf ihren Leerzustand (F-UI-05).
+
+`POST /api/dev/demo`:
+
+- Ausserhalb des Entwicklungsmodus antwortet die Route **404** (`not_found`) mit
+  Klartext; die Route ist dann nicht nutzbar.
+- Existieren bereits Konten, antwortet die Route **409** (`conflict`) mit
+  Klartext und legt nichts an; der Demo-Bestand ist nur fuer eine leere
+  Datenbank gedacht.
+- Sonst laedt die Route den Demo-Bestand ueber `finue.demo.seed_demo`
+  (rein erfundene Daten, N-OPS-01) und antwortet **201** mit den IDs der neuen
+  Konten: `{ "accounts": [1, 2, 3] }`.
+- Fuer jedes angelegte Konto meldet der Aufruf das Ereignis
+  `account.changed` mit der ID `account` (F-CON-04); die UI laedt daraufhin die
+  Kontenliste neu.
 
 ## Vertragstest
 

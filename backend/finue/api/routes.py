@@ -24,6 +24,7 @@ from finue.api import (
     accounts,
     bank_accesses,
     banks,
+    dev,
     duplicates,
     events,
     export,
@@ -59,6 +60,8 @@ def build_protected_router() -> APIRouter:
     # damit sie auch in verschachtelten Routen (FastAPI 0.16x) an jeder Route haengt.
     protected.include_router(accounts.router)
     protected.include_router(groups.router)
+    # App-Info und Demo-Bestand im Entwicklungsmodus (T-117, F-UI-05, F-DES-10).
+    protected.include_router(dev.router)
     # Abstimmungsuebersicht je Konto und Gruppe (T-095, F-ABS-03).
     protected.include_router(reconciliation.router)
     # FinTS-Anlage-Assistent: Bank-Lookup, Bankzugang und Kontenabruf (T-091, F-KTO-05a).

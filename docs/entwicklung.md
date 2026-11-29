@@ -20,6 +20,23 @@ uv run python -m finue serve         # Server starten (genau ein Worker, D3)
 Der Server laeuft danach auf `http://127.0.0.1:8000`; Gesundheitspruefung unter
 `http://127.0.0.1:8000/api/health`.
 
+## Entwicklungsmodus
+
+Der Entwicklungsmodus steuert die Startseiten-Aktion **Demo-Daten laden**
+(F-UI-05). Er ist eine Server-Einstellung und per Umgebungsvariable
+`FINUE_DEV_MODE` aktiv (Standard aus):
+
+```powershell
+$env:FINUE_DEV_MODE = "1"   # Entwicklungsmodus an (Standard: aus)
+```
+
+Bei aktivem Modus laedt `POST /api/dev/demo` den Demo-Bestand ueber
+`finue.demo` - aber nur in eine noch leere Datenbank (sonst 409). Ohne
+Entwicklungsmodus antwortet die Route 404. Das Frontend fragt den Schalter ueber
+`GET /api/app-info` ab (`{version, dev_mode, has_accounts}`), nicht ueber
+`import.meta.env`, damit die E2E-Tests den Produktionsbuild gegen einen Server im
+Entwicklungsmodus fahren koennen. Details in `docs/api.md`.
+
 ## Frontend
 
 Voraussetzung: Node.js mit npm. Alle Befehle laufen im Verzeichnis `frontend/`.

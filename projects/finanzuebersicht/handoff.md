@@ -2,6 +2,29 @@
 
 ## Next actions
 
+- **T-117 umgesetzt (M5 Welle 1, Entwicklungsmodus, GET /api/app-info und Demo-Daten-Route;
+  F-UI-05, F-DES-10, Risiko medium).** Claim gezielt per `task-set finanzuebersicht T-117 running`
+  (kein `task-claim`, gemeinsamer Arbeitsbaum). Konflikt-Check: Ja (nur Entwicklungsmodus/App-Info/
+  Demo-Route; kein `frontend/dist` (T-119), keine Aenderung an `finue.demo` selbst ausser dem Aufruf).
+  Neu/geaendert: `backend/finue/config.py` (`dev_mode` per `FINUE_DEV_MODE`, Standard aus, via
+  `AliasChoices`), `backend/finue/services/dev.py` (neu: `has_accounts`, `app_info`, `seed_demo_data`,
+  `AccountsExistError`), `backend/finue/api/dev.py` (neu: `GET /api/app-info` -> `{version, dev_mode,
+  has_accounts}` ohne Geheimnisse; `POST /api/dev/demo` -> 404 ohne Modus, 409 mit Klartext bei
+  vorhandenen Konten, sonst 201 mit Konto-IDs und je Konto `account.changed`), `api/routes.py`
+  (Router-Zeile), `tests/unit/test_api_contract.py` (zwei Eintraege), `docs/api.md` (Abschnitt
+  "Entwicklungsmodus und App-Info" + Grenzen-Bullet), `docs/entwicklung.md` (Schalter
+  `FINUE_DEV_MODE`), `tests/unit/test_dev_api.py` (8 Tests: app-info-Felder ohne Geheimnis, dev_mode,
+  has_accounts, 404 ohne Modus, 201 mit Ereignissen, 409 bei Bestand, Env-Schalter). Ereignisquelle
+  `account.changed` ueber den vorhandenen `EventBus` (F-CON-04). Evidenz (Verifikationsplan, alle
+  Exit 0): `uv run pytest tests/unit/test_dev_api.py tests/unit/test_api_contract.py -q` = 20 passed;
+  `uv run ruff check backend tests scripts` = All checks passed; `uv run ruff format --check backend
+  tests scripts` = 221 Dateien; `uv run mypy backend` = Success (103 Dateien); Zusatz
+  `uv run pytest tests/unit -q` = 1615 passed/1 skipped. Artefakt
+  `projects/finanzuebersicht/artifacts/T-117-verify.txt`. **Offen:** Medium-Risiko - unabhaengige
+  `verifier`-Pruefung (Review-Checkliste AGENTS.md) folgt auf dem committeten Stand; `task-done` nach
+  gruenem Verifikationsplan. Kein Push. Fremde Welle-Arbeit (T-116/T-141: `SPEC.md`, `status.md`,
+  `queues.md`, `runs/events.jsonl`) bleibt unangetastet.
+
 - **M5 geplant (G-006, T-116..T-141).** 26 Tasks in 10 Wellen, je Welle hoechstens drei Builder in eigenen
   Worktrees (Plan: `plan.md` Abschnitt "M5 Taskplan", Wellentabelle massgeblich). Start mit Welle 1: T-116
   (Frontend-Geruest, installiert alle npm-Abhaengigkeiten), T-117 (Dev-Modus/App-Info/Demo-Route), T-141 (volle
