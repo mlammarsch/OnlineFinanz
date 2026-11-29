@@ -18,6 +18,7 @@ mit (T-088-Konvention).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, datetime
 from typing import cast
 
@@ -26,12 +27,17 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from finue.api.container import AppServices
-from finue.api.deps import get_services, get_session, require_user
-from finue.api.errors import NotFoundError
+from finue.api.deps import get_clock, get_services, get_session, require_user
+from finue.api.errors import NotFoundError, ValidationApiError
 from finue.api.pagination import decode_cursor, encode_cursor, resolve_page_params
 from finue.models.standing_order import StandingOrder
 from finue.services.accounts import AccountNotFound, list_accounts
-from finue.services.standing_orders import OrdersState, get_orders_state
+from finue.services.search import local_today
+from finue.services.standing_orders import (
+    OrdersState,
+    get_orders_state,
+    resolve_horizon_days,
+)
 
 __all__ = ["router"]
 
@@ -53,17 +59,34 @@ class StandingOrderView(BaseModel):
     currency: str | None
     interval: str | None
     next_execution: date | None
+    first_execution: date | None
+    last_execution: date | None
     last_seen_at: datetime
 
 
+class OrdersProjectionView(BaseModel):
+    """Vorschau der Auftragsausfuehrungen eines Kontos (F-AUF-01).
+
+    ``sum_cents`` ist die Summe aller Ausfuehrungen im Zeitraum; da ein Termin-
+    oder Dauerauftrag eine ausgehende Zahlung ist, ist sie negativ.
+    ``expected_balance_cents`` ist der aktuelle Saldo plus diese Summe.
+    """
+
+    horizon_days: int
+    sum_cents: int
+    count: int
+    expected_balance_cents: int
+
+
 class AccountStandingOrdersView(BaseModel):
-    """Auftragsbereich eines Kontos (F-AUF-04, F-AUF-05)."""
+    """Auftragsbereich eines Kontos (F-AUF-01/04/05)."""
 
     account_id: int
     status: str
     fetched_at: datetime | None = None
     message: str | None = None
     orders: list[StandingOrderView]
+    projection: OrdersProjectionView | None = None
 
 
 class StandingOrdersListResponse(BaseModel):
@@ -89,24 +112,35 @@ def _order_dto(order: StandingOrder) -> StandingOrderView:
         currency=order.currency,
         interval=order.interval,
         next_execution=order.next_execution,
+        first_execution=order.first_execution,
+        last_execution=order.last_execution,
         last_seen_at=cast(datetime, order.last_seen_at),
     )
 
 
 def _account_view(account_id: int, state: OrdersState | None) -> AccountStandingOrdersView:
-    """Baut den Bereich eines Kontos aus dem Service-Ergebnis (F-AUF-05).
+    """Baut den Bereich eines Kontos aus dem Service-Ergebnis (F-AUF-01/05).
 
     ``None`` steht fuer ein Datei-Konto ohne Auftragsbereich.
     """
 
     if state is None:
         return AccountStandingOrdersView(account_id=account_id, status="none", orders=[])
+    projection: OrdersProjectionView | None = None
+    if state.projection is not None:
+        projection = OrdersProjectionView(
+            horizon_days=state.projection.horizon_days,
+            sum_cents=state.projection.sum_cents,
+            count=state.projection.count,
+            expected_balance_cents=state.projection.expected_balance_cents,
+        )
     return AccountStandingOrdersView(
         account_id=account_id,
         status=state.status,
         fetched_at=state.fetched_at,
         message=state.message,
         orders=[_order_dto(order) for order in state.orders],
+        projection=projection,
     )
 
 
@@ -128,12 +162,31 @@ def _page(
 @router.get("/accounts/{account_id}/standing-orders", response_model=AccountStandingOrdersView)
 def get_account_standing_orders(
     account_id: int,
+    horizon_days: int | None = None,
     session: Session = Depends(get_session),
+    clock: Callable[[], datetime] = Depends(get_clock),
 ) -> AccountStandingOrdersView:
-    """Auftragsbereich eines Kontos (F-AUF-02/04/05); Datei-Konto ohne Bereich."""
+    """Auftragsbereich eines Kontos (F-AUF-01/02/04/05); Datei-Konto ohne Bereich.
+
+    ``horizon_days`` waehlt die Vorschau der naechsten Ausfuehrungen (30, 60 oder
+    90 Tage, Standard 30, F-AUF-01); ein anderer Wert ist ein Eingabefehler (422).
+    Bei ``available`` traegt die Antwort ``projection`` mit Summe (negativ, weil
+    ausgehend) und erwartetem Saldo; Zeilen sind nach naechster Ausfuehrung
+    sortiert (F-AUF-02). "Heute" kommt aus der injizierbaren Uhr in Europe/Berlin
+    (N-OPS-06).
+    """
 
     try:
-        state = get_orders_state(session, account_id)
+        horizon = resolve_horizon_days(horizon_days)
+    except ValueError as exc:
+        raise ValidationApiError(str(exc)) from exc
+    try:
+        state = get_orders_state(
+            session,
+            account_id,
+            horizon_days=horizon,
+            today=local_today(clock),
+        )
     except LookupError as exc:
         raise NotFoundError(f"Konto {account_id} wurde nicht gefunden.") from exc
     return _account_view(account_id, state)

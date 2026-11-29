@@ -170,3 +170,30 @@ Alle Uebergaenge nutzen die Bewegungstokens und entfallen bei
   Wisch-Schwellenlogik des Bottom-Sheets (F-MOB-06).
 - Der validate-Block `frontend` fuehrt ESLint, `tsc --noEmit`, Vitest und den
   Produktionsbau aus (`python scripts/validate.py frontend`).
+
+## 11. Kontenliste (F-KTO-01..03, F-UI-01)
+
+Die Kontenliste liegt in `frontend/src/features/accounts/` und ersetzt den
+Platzhalter `frontend/src/routes/AccountsPane.tsx` (T-127). Abweichend vom
+DoD-Wortlaut zeigt die Karte die **volle** IBAN (Owner-Freigabe 2026-11-29,
+Gate T-141), formatiert in Vierergruppen mit `amount-nums` (F-DES-01).
+
+- **AccountsHeader**: Ueberschrift `Konten`, Gesamtsaldo in `--text-total`
+  (`Amount` size `total`, F-DES-02) und eine Info-Schaltflaeche, die per
+  Klick/Tippen die Zusammensetzung (`AccountTotal`: eingerechnet, nicht
+  eingerechnet, Fremdwaehrungen getrennt) erklaert - Desktop als Popover, im
+  Touch-Modus als Bottom-Sheet; nie nur per Mouseover (F-KTO-02, F-MOB-06/09).
+- **AccountCard**: `BankAvatar`, Name, volle IBAN in Vierergruppen, Zeit des
+  letzten Syncs (`Clock`) und Saldo; die aktive Karte traegt den Akzentrand
+  (`Card` `active`). Die ganze Karte ist ein Link auf `/konten/{id}`; im
+  Touch-Modus mindestens `--account-card-height` (72 px, F-MOB-02/03).
+- **GroupCard**: gestapelte Bankkennzeichen (bis drei, dann `+N`), Name,
+  Kontenzahl und Summe (Fremdwaehrung getrennt, T-088-Regel); der Kopf ist ein
+  Link auf `/gruppen/{id}`, ein eigener Umschalter klappt die Mitglieder auf und
+  zu. Der Aufklapp-Zustand liegt je Gruppe unter dem `localStorage`-Schluessel
+  `finue.accounts.group.{id}` (F-KTO-03).
+- Beim Laden zeigen Skeletons die spaetere Form, ein Ladefehler wird mit
+  Klartext und Wiederholung gemeldet (F-DES-08). Bewusst ohne Sync-Symbol und
+  Kontomenue (M6/M7).
+- `tests/e2e/test_accounts_pane.py` prueft gegen Demo-Daten Gesamtsaldo, Karten,
+  Gruppe auf/zu (mit gemerktem Zustand) und Navigation (Desktop und Mobil).

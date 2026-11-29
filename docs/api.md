@@ -809,6 +809,43 @@ Auftragsdaten von der Bank verfuegbar", F-AUF-05) oder `none` fuer ein
 Datei-Konto ohne Bereich. `GET /api/standing-orders` fuehrt nur FinTS-Konten.
 Es gibt **keine** schreibende Route unter `standing-orders` (F-AUF-03).
 
+Jede Zeile traegt die Anzeigefelder nach F-AUF-02: Empfaenger, IBAN,
+Verwendungszweck, Betrag, Art, Intervall sowie `next_execution`,
+`first_execution` und `last_execution` (bei befristeten Auftraegen). Die Zeilen
+sind nach `next_execution` sortiert; Auftraege ohne naechste Ausfuehrung stehen
+am Ende.
+
+Der Query `horizon_days` waehlt den Vorschauzeitraum fuer den Kopf des
+Auftragsbereichs (F-AUF-01): `30` (Standard), `60` oder `90` Tage. Ein anderer
+Wert liefert 422 `validation_error`. Der Zeitraum laeuft von "heute"
+(Europe/Berlin, N-OPS-06) bis einschliesslich "heute + horizon_days". Im Zustand
+`available` traegt die Antwort das Feld `projection`:
+
+```json
+{
+  "status": "available",
+  "fetched_at": "2026-11-29T08:15:00Z",
+  "projection": {
+    "horizon_days": 30,
+    "sum_cents": -363900,
+    "count": 4,
+    "expected_balance_cents": -286811
+  },
+  "orders": [ { "id": 1, "kind": "dauerauftrag", "...": "..." } ]
+}
+```
+
+- `sum_cents` ist die Summe aller Ausfuehrungen im Zeitraum in ganzen Cent. Ein
+  Termin- oder Dauerauftrag ist eine ausgehende Zahlung, sein Beitrag ist daher
+  negativ (Mockup 1). `count` ist die Zahl der Ausfuehrungen, nicht der Auftraege.
+- `expected_balance_cents` ist der aktuelle Kontosaldo plus `sum_cents`.
+- Ein Dauerauftrag wird in seinem Intervall hochgerechnet (monatlich,
+  quartalsweise, halbjaehrlich, jaehrlich, woechentlich und "alle N Monate"/
+  "alle N Wochen"); der Ausfuehrungstag bleibt erhalten und wird auf den
+  Monatsletzten geklemmt (31. -> 28./29./30.). Ein befristeter Auftrag endet mit
+  `last_execution`; ein Terminauftrag zaehlt genau einmal.
+- Bei `unavailable` und `none` fehlt `projection` (F-AUF-05).
+
 ## Sync (F-SYN-01/02/04/07/10/11)
 
 Die Fachlogik liegt im `backend/finue/services/sync_service.py` und im

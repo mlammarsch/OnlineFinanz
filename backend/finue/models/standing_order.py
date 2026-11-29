@@ -1,10 +1,10 @@
 """Modell für Termin- und Daueraufträge.
 
 Implementiert N-DB-01 (kein rohes SQL für Daten), F-AUF-02 (Anzeige von
-Empfänger, IBAN, Verwendungszweck, Betrag, Art, Intervall und nächster
-Ausführung), F-AUF-04 (Abruf beim Sync, jeder Abruf ersetzt den
-Auftragsbestand des Kontos) und F-CON-01 (Versionsspalte für optimistische
-Sperre).
+Empfänger, IBAN, Verwendungszweck, Betrag, Art, Intervall, nächster sowie
+erster und letzter Ausführung falls befristet), F-AUF-04 (Abruf beim Sync,
+jeder Abruf ersetzt den Auftragsbestand des Kontos) und F-CON-01
+(Versionsspalte für optimistische Sperre).
 
 Die Abbildung ist strikt lesend: Der Sync spiegelt den von der Bank
 gelieferten Auftragsbestand je Konto und ersetzt ihn vollständig. Es werden
@@ -70,6 +70,12 @@ class StandingOrder(Base, VersionedMixin, TimestampMixin):
 
     # Nächste Ausführung (F-AUF-02)
     next_execution: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    # Erste und letzte Ausführung (F-AUF-02). Die letzte Ausführung ist nur bei
+    # befristeten Aufträgen gesetzt; die Auftrags-Vorschau (F-AUF-01) begrenzt
+    # damit die Ausführungen im gewählten Zeitraum.
+    first_execution: Mapped[date | None] = mapped_column(Date, nullable=True)
+    last_execution: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     # Zeitstempel des letzten erfolgreichen Abrufs (F-AUF-04)
     last_seen_at: Mapped[UtcDateTime] = mapped_column(
