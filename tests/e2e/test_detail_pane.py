@@ -156,12 +156,15 @@ def test_geprueft_setzen_mit_setzsemantik_f_con_01(
     )
 
     target = not detail["checked"]
-    checkbox = desktop_page.get_by_label("Geprueft")
+    # Auf den Detailbereich scopen: die Buchungszeilen der (auf dem Desktop
+    # sichtbaren) Liste tragen seit T-132 ebenfalls Marker mit gleichem `aria-label`.
+    detail_region = desktop_page.get_by_role("region", name="Details")
+    checkbox = detail_region.get_by_label("Geprueft")
     if target:
-        desktop_page.get_by_text("Geprueft", exact=True).click()
+        detail_region.get_by_text("Geprueft", exact=True).click()
         expect(checkbox).to_be_checked()
     else:
-        desktop_page.get_by_text("Geprueft", exact=True).click()
+        detail_region.get_by_text("Geprueft", exact=True).click()
         expect(checkbox).not_to_be_checked()
 
     with httpx.Client(base_url=e2e_server.base_url, timeout=30.0) as client:
@@ -232,7 +235,10 @@ def test_vorgemerkt_nicht_abstimmbar_f_abs_01(
         _detail_url(e2e_server.base_url, detail["account_id"], detail["id"]),
         wait_until="load",
     )
-    expect(desktop_page.get_by_label("Abgestimmt")).to_be_disabled()
+    # Auf den Detailbereich scopen (die Buchungszeilen tragen seit T-132 ebenfalls
+    # Marker mit gleichem `aria-label`).
+    detail_region = desktop_page.get_by_role("region", name="Details")
+    expect(detail_region.get_by_label("Abgestimmt")).to_be_disabled()
     expect(desktop_page.get_by_text(PENDING_HINT)).to_be_visible()
 
 

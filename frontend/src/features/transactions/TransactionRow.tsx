@@ -4,20 +4,19 @@
  * Aufbau: Kontrollkaestchen (nur lokaler Auswahlzustand, keine Auswahlleiste -
  * die folgt in M6), Statusmarken (Vorgemerkt / Quelle), Gegenpartei halbfett,
  * Verwendungszweck einzeilig gekuerzt, Marker fuer Notiz/geprueft/abgestimmt
- * (nur Anzeige; das Umschalten in der Zeile folgt mit T-132), optional die
- * Kontokennzeichnung (Gruppenansicht, F-BUC-05) und der Betrag (nie gekuerzt,
- * Vorzeichen und Farbe ueber `Amount`, F-DES-05).
+ * (geprueft und abgestimmt direkt umschaltbar, `RowMarkers`; Notiz nur Anzeige,
+ * F-BUC-04), optional die Kontokennzeichnung (Gruppenansicht, F-BUC-05) und der
+ * Betrag (nie gekuerzt, Vorzeichen und Farbe ueber `Amount`, F-DES-05).
  *
  * Die Zeile ist im Touch-Modus mindestens 64 px hoch (F-MOB-03). Ein Klick auf
- * die Zeilenflaeche (nicht auf das Kaestchen) navigiert zur Detailroute.
+ * die Zeilenflaeche (nicht auf Kaestchen oder Marker) navigiert zur Detailroute.
  */
-
-import { Check, CheckCheck, StickyNote } from 'lucide-react'
 
 import { Amount } from '../../components/ui/Amount'
 import { Badge } from '../../components/ui/Badge'
 import { Checkbox } from '../../components/ui/Checkbox'
 import type { TransactionRow as TransactionListRow } from '../../api/types'
+import { RowMarkers } from './RowMarkers'
 
 /** Deutsche Kurzbezeichnung der Herkunft (Quelle) einer Buchung (F-BUC-04). */
 const ORIGIN_LABELS: Readonly<Record<string, string>> = {
@@ -46,6 +45,7 @@ export function TransactionRow({ row, selected, onSelectChange, onOpen, accountN
   return (
     <li
       data-testid="transaction-row"
+      data-transaction-id={row.id}
       className="flex items-stretch gap-2 border-b border-line px-3 touch:min-h-16"
     >
       <span className="flex items-center">
@@ -85,11 +85,7 @@ export function TransactionRow({ row, selected, onSelectChange, onOpen, accountN
       </button>
 
       <span className="flex items-center gap-2">
-        <span className="flex items-center gap-1" aria-hidden="true">
-          {row.has_note ? <StickyNote className="size-4 text-text-secondary" /> : null}
-          {row.checked ? <Check className="size-4 text-success" /> : null}
-          {row.reconciled ? <CheckCheck className="size-4 text-success" /> : null}
-        </span>
+        <RowMarkers row={row} />
         <span data-testid="row-amount" className="shrink-0">
           <Amount cents={row.amount_cents} currency={row.currency} />
         </span>
