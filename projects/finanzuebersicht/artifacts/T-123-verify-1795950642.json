@@ -1,0 +1,32 @@
+{
+  "task": "T-123",
+  "ts": "2026-11-29T11:10:42Z",
+  "ok": true,
+  "results": [
+    {
+      "cmd": "python scripts/validate.py frontend",
+      "exit": 0,
+      "out": "# validate.py frontend\n\n[OK] frontend: Frontend lint/typecheck/test/build (Vite, React, TS, Tailwind v4, Vitest, T-116) - node_modules vorhanden, npm ci uebersprungen; lint, typecheck, test, build bestanden\n\nErgebnis: bestanden\n"
+    },
+    {
+      "cmd": "npm run lint",
+      "exit": 0,
+      "out": "\n> finanzuebersicht-frontend@0.0.0 lint\n> eslint .\n\n"
+    },
+    {
+      "cmd": "npm run typecheck",
+      "exit": 0,
+      "out": "\n> finanzuebersicht-frontend@0.0.0 typecheck\n> tsc --noEmit\n\n"
+    },
+    {
+      "cmd": "npm run test",
+      "exit": 0,
+      "out": "\n> finanzuebersicht-frontend@0.0.0 test\n> vitest run\n\n\n RUN  v5.1.2 C:/00_mldata/programming/OnlineFinanz/frontend\n\n\n Test Files  6 passed (6)\n      Tests  50 passed (50)\n   Start at  12:10:39\n   Duration  535ms (import 52%, transform 22%, tests 16%, worker 10%)\n\n"
+    },
+    {
+      "cmd": "npm run build",
+      "exit": 0,
+      "out": "\n> finanzuebersicht-frontend@0.0.0 build\n> vite build\n\n\u001b[36mvite v8.4.0 \u001b[32mbuilding client environment for production...\u001b[36m\u001b[39m\ntransforming...\nâœ“ 2240 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                                           1.47 kB â”‚ gzip:  0.74 kB\ndist/assets/inter-latin-wght-normal-Dx4kXJAl.woff2       48.25 kB\ndist/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2   85.06 kB\ndist/assets/index-DaPdggBb.css                           18.74 kB â”‚ gzip:  4.80 kB\ndist/assets/index-hxBJCzx2.js                           295.33 kB â”‚ gzip: 92.82 kB\n\n\u001b[32mâœ“ built in 855ms\u001b[39m\n"
+    }
+  ]
+}
