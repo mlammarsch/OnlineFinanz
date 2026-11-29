@@ -2,6 +2,31 @@
 
 ## Next actions
 
+- **T-130 umgesetzt (M5 Welle 5, Detailbereich Einzelbuchung: Notiz, geprueft,
+  abgestimmt, Konfliktverhalten; F-DET-01, F-ABS-01/02, F-CON-01/02, Risiko
+  medium).** Claim gezielt per `task-set finanzuebersicht T-130 running`.
+  Konflikt-Check: Ja (nur Einzelbuchung; keine Buchungsliste T-129, kein SSE
+  T-126, keine Kontenliste T-127 beruehrt; `package.json`/Lockfile unveraendert).
+  `routes/DetailPane.tsx` ersetzt den Platzhalter (Route
+  `.../buchung/:transactionId`; ohne Auswahl Hinweis "Buchung auswaehlen"), neu
+  `features/detail/TransactionDetail.tsx` und `features/detail/NoteEditor.tsx`,
+  `features/transactions/mutations.ts` (`useSetChecked`/`useSetReconciled`/
+  `useSetNote`: Erfolg schreibt den Detail-Cache und invalidiert
+  `transactions.root`, 409 legt `current` in den Cache) und der leere Einschub
+  `features/orders/OrderDetail.tsx` (Route-Zustand fuer T-135). "Buchungsart"
+  ist der vorhandene Buchungsstatus (`gebucht`/`vorgemerkt`), weil Modell und
+  Detail-DTO kein eigenes Feld fuehren. Der Hinweis-Toast haengt an einem
+  lokalen `ToastProvider` in `DetailPane`, weil die App-Shell (T-124) keinen
+  app-weiten Provider traegt. **Verifikation** (Plan, Exit 0):
+  `python scripts/validate.py frontend` = lint/typecheck/test/build bestanden;
+  `uv run pytest tests/e2e/test_detail_pane.py -m e2e -q` = **6 passed**.
+  Evidenz `artifacts/T-130-build.md`. **Offen:** Medium-Risiko - unabhaengige
+  `verifier`-Pruefung folgt auf dem committeten Stand; `task-done` nach gruenem
+  Plan. Kein Push. Fremde Welle-Arbeit (T-126: `frontend/src/app/providers.tsx`,
+  `frontend/src/api/events.ts`, `frontend/src/hooks/`, `tests/e2e/test_sse_ui.py`;
+  T-118: `backend/finue/services/standing_orders.py`, Migration 0006) bleibt
+  unangetastet.
+
 - **T-123 abgeschlossen (M5 Welle 3, Basiskomponenten I: Button, IconButton, Card, Badge, Skeleton,
   Amount, BankAvatar, Checkbox, FocusRing; F-DES-*, F-MOB-02, F-KTO-08 Stufe 3, Risiko low).** Claim
   gezielt per `task-set finanzuebersicht T-123 running` (gemeinsamer Arbeitsbaum). Neu/geaendert unter
