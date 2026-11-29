@@ -23,6 +23,14 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", case_sensitive=False)
 
     data_dir: Path = Field(default=Path("./data"), description="Datenverzeichnis")
+    frontend_dist: Path = Field(
+        default=Path("frontend/dist"),
+        description=(
+            "Verzeichnis des gebauten Frontends (D6, Produktion). Standard relativ zur "
+            "Projektwurzel; im Container per Umgebungsvariable FRONTEND_DIST ueberschreibbar. "
+            "Fehlt das Verzeichnis, startet die App ohne statische Auslieferung (nur API)."
+        ),
+    )
     database_url: str = Field(default="", description="Datenbank-URL oder leer für SQLite-Default")
     log_level: str = Field(default="INFO", description="Logging-Level")
     tz: str = Field(default="Europe/Berlin", description="Zeitzone")

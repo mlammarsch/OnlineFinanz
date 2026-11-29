@@ -1,0 +1,56 @@
+# T-119 Evidenz - Auslieferung frontend/dist mit SPA-Fallback (D6)
+
+Datum: 2026-11-29
+Task: T-119 (M5, G-006), Risiko medium, Voraussetzung T-117 (done)
+Branch: m5/develop
+Claim: `python hx.py task-set finanzuebersicht T-119 running` (gezielt, gemeinsamer Arbeitsbaum)
+
+## Umfang
+
+Produktionsauslieferung des gebauten Vite-Bundles durch FastAPI (D6). Keine
+Demo-/Dev-Logik dupliziert, keine Frontend-Datei geaendert (die Fallback-Dateien
+stammen ausschliesslich aus `frontend/dist`).
+
+Neu/geaendert:
+
+- `backend/finue/config.py`: Feld `frontend_dist` (Standard `frontend/dist`,
+  relativ zur Projektwurzel; im Container per `FRONTEND_DIST` ueberschreibbar).
+- `backend/finue/api/frontend_static.py` (neu): `resolve_frontend_dist`,
+  `spa_response`; langer Cache fuer `/assets/*`, `index.html`/uebrige ohne Cache,
+  Pfadaufloesung gegen das dist-Verzeichnis (N-OPS-06), `/api` und `/mcp`
+  reserviert.
+- `backend/finue/api/errors.py`: der 404-Zweig der Fehlerbehandlung liefert das
+  Frontend fuer nicht geroutete Nicht-API-Pfade; sonst unveraendert JSON
+  (F-CON-02). Bewusst kein Catch-all-Route (wuerde spaeter registrierte Routen
+  verdecken).
+- `backend/finue/main.py`: setzt `app.state.frontend_dist`, wenn das Verzeichnis
+  mit `index.html` existiert; sonst startet die App nur mit der API.
+- `docs/entwicklung.md`: Abschnitt "Produktionsbetrieb".
+- `tests/unit/test_spa_static.py` (neu): 12 Tests.
+
+## Verifikationsplan (alle Exit 0)
+
+- `uv run pytest tests/unit/test_spa_static.py tests/unit/test_api_contract.py -q`
+  = 25 passed
+- `uv run ruff check backend tests scripts` = All checks passed!
+- `uv run ruff format --check backend tests scripts` = 223 files already formatted
+- `uv run mypy backend` = Success: no issues found in 104 source files
+
+## Zusatzbelege
+
+- `uv run pytest tests/unit -q` = 1627 passed, 1 skipped (vorher 1615; +12 neue
+  Tests, keine Regression). Auch `tests/unit/test_app_factory.py` (Test-Route
+  `/_probe` nach `create_app`) bleibt gruen: der Fallback haengt am 404-Zweig,
+  nicht an einer Catch-all-Route.
+- Manuelle Probe (temporaeres dist): `/assets/app.js` -> 200 mit langem Cache,
+  `/konten/3` und `/design` -> 200 mit index.html/no-cache, `/api/gibt-es-nicht`
+  und `/mcp` -> 404 JSON (`not_found`), `..%2f`-Traversal -> index.html ohne
+  Leck der Datei ausserhalb.
+
+## Sicherheit / Konventionen
+
+- Kein Geheimnis in Code, Antwort oder Test; nur offensichtliche Testwerte.
+- Keine fremde Anfrage: Dateien kommen ausschliesslich aus `frontend_dist`.
+- Kein rohes SQL.
+- Nur eigene Hunks; Fremdarbeit (SPEC.md, `frontend/src/*`, `status.md`,
+  `queues.md`, `runs/events.jsonl`, Task-Dateien T-120/T-121) unangetastet.

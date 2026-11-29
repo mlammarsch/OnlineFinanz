@@ -20,9 +20,11 @@ from typing import Any, Final
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from finue.api.frontend_static import spa_response
 
 __all__ = [
     "ApiError",
@@ -269,7 +271,14 @@ def register_exception_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(StarletteHTTPException)
-    async def _handle_http_exception(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    async def _handle_http_exception(request: Request, exc: StarletteHTTPException) -> JSONResponse | Response:
+        # SPA-Fallback (D6): nicht geroutete Nicht-API-Pfade liefern das gebaute
+        # Frontend, sofern ``frontend_dist`` vorhanden ist. API- und andere Pfade
+        # fallen auf das JSON-Fehlerformat zurueck (F-CON-02).
+        if exc.status_code == 404:
+            frontend = spa_response(request, getattr(request.app.state, "frontend_dist", None))
+            if frontend is not None:
+                return frontend
         code, message = _HTTP_STATUS_MESSAGES.get(
             exc.status_code,
             (CODE_DOMAIN, "Die Anfrage konnte nicht verarbeitet werden."),

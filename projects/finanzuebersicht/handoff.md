@@ -2,6 +2,31 @@
 
 ## Next actions
 
+- **T-119 umgesetzt (M5 Welle 2, Auslieferung `frontend/dist` mit SPA-Fallback durch FastAPI; D6,
+  F-MOB-05, F-CON-02, N-OPS-06, Risiko medium).** Claim gezielt per
+  `python hx.py task-set finanzuebersicht T-119 running` (gemeinsamer Arbeitsbaum). Konflikt-Check:
+  Ja (nur statische Auslieferung; keine Demo-/Dev-Logik dupliziert, keine Frontend-Datei geaendert,
+  `frontend/dist` bleibt git-ignoriert). Neu/geaendert: `backend/finue/config.py` (`frontend_dist`,
+  Standard `frontend/dist`, im Container per `FRONTEND_DIST` ueberschreibbar),
+  `backend/finue/api/frontend_static.py` (neu: `resolve_frontend_dist`, `spa_response`; langer Cache
+  fuer `/assets/*`, `index.html` und uebrige ohne Cache, Pfadaufloesung gegen das dist-Verzeichnis
+  (N-OPS-06), `/api`/`/mcp` reserviert), `backend/finue/api/errors.py` (der 404-Zweig liefert das
+  Frontend fuer nicht geroutete Nicht-API-Pfade, sonst unveraendert JSON), `backend/finue/main.py`
+  (setzt `app.state.frontend_dist`, wenn `index.html` vorhanden; sonst nur API), `docs/entwicklung.md`
+  (Abschnitt "Produktionsbetrieb"), `tests/unit/test_spa_static.py` (12 Tests: Datei, Fallback,
+  index/no-cache, `/api`-404, `/mcp`-404, POST ohne Fallback, Traversal `..%2f`, fehlendes/leeres
+  Verzeichnis, `app.state`, Config-Standard/Env). Bewusst **keine** Catch-all-Route, sondern der
+  404-Zweig -- sonst wuerden spaeter (nach `create_app`) registrierte Routen verdecken (Test
+  `/_probe` in `test_app_factory.py`). Evidenz (Verifikationsplan, alle Exit 0): `uv run pytest
+  tests/unit/test_spa_static.py tests/unit/test_api_contract.py -q` = 25 passed; `uv run ruff check
+  backend tests scripts` = All checks passed; `uv run ruff format --check backend tests scripts` =
+  223 Dateien; `uv run mypy backend` = Success (104 Dateien). Zusatz `uv run pytest tests/unit -q`
+  = 1627 passed/1 skipped (vorher 1615; +12 neue, keine Regression). Artefakt
+  `projects/finanzuebersicht/artifacts/T-119-verify.txt`. **Offen:** Medium-Risiko -- unabhaengige
+  `verifier`-Pruefung (Review-Checkliste AGENTS.md) folgt auf dem committeten Stand; `task-done`
+  nach gruenem Verifikationsplan. Kein Push. Fremde Welle-Arbeit (SPEC.md, `frontend/src/*`,
+  `status.md`, `queues.md`, `runs/events.jsonl`, Task-Dateien T-120/T-121) bleibt unangetastet.
+
 - **T-117 umgesetzt (M5 Welle 1, Entwicklungsmodus, GET /api/app-info und Demo-Daten-Route;
   F-UI-05, F-DES-10, Risiko medium).** Claim gezielt per `task-set finanzuebersicht T-117 running`
   (kein `task-claim`, gemeinsamer Arbeitsbaum). Konflikt-Check: Ja (nur Entwicklungsmodus/App-Info/

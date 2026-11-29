@@ -21,6 +21,7 @@ from fastapi import FastAPI
 
 from finue.api.container import AppServices
 from finue.api.errors import register_exception_handlers
+from finue.api.frontend_static import resolve_frontend_dist
 from finue.api.routes import build_router
 from finue.config import Settings, get_settings
 from finue.db.engine import create_db_engine, make_session_factory
@@ -137,6 +138,12 @@ def create_app(
     app = FastAPI(title="Finanzuebersicht", lifespan=lifespan)
     register_exception_handlers(app)
     app.include_router(build_router())
+    # Gebautes Frontend ausliefern, sofern vorhanden (D6, Produktion). Fehlt das
+    # Verzeichnis, startet die App ohne statische Auslieferung (nur API).
+    frontend_dist = resolve_frontend_dist(resolved.frontend_dist)
+    if frontend_dist is not None:
+        app.state.frontend_dist = frontend_dist
+        logger.info("Frontend wird aus %s ausgeliefert", frontend_dist)
     return app
 
 

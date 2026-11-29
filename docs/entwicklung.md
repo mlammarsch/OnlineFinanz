@@ -64,6 +64,31 @@ Der Block `frontend` in `scripts/validate.py` fuehrt diese vier Schritte aus und
 stellt die Abhaengigkeiten nur bei fehlendem `frontend/node_modules` per `npm ci`
 aus dem Lockfile her.
 
+## Produktionsbetrieb
+
+Im Produktionsbetrieb liefert FastAPI das gebaute Frontend selbst aus (D6); ein
+separater Webserver ist nicht noetig (ein Worker-Prozess, D3).
+
+```powershell
+cd frontend
+npm ci            # Abhaengigkeiten aus package-lock.json installieren
+npm run build     # Produktionsbau nach frontend/dist
+cd ..
+uv run python -m finue serve   # Server startet, liefert /api und frontend/dist
+```
+
+FastAPI liefert die Dateien aus dem Verzeichnis `frontend_dist`
+(Standard `frontend/dist` relativ zum Arbeitsverzeichnis). Es muss `index.html`
+enthalten; fehlt das Verzeichnis, startet die App ohne statische Auslieferung
+(nur API). Im Container laesst sich der Pfad per Umgebungsvariable
+`FRONTEND_DIST` ueberschreiben.
+
+Alle Nicht-`/api`- und Nicht-`/mcp`-Pfade ohne passende Datei liefern
+`index.html`, damit das Client-Routing (z. B. `/konten/3`, `/design`) auch beim
+direkten Aufruf funktioniert. `/api/*` und `/mcp/*` bleiben unberuehrt:
+unbekannte Pfade erhalten weiterhin den 404 im JSON-Fehlerformat. Dateien unter
+`/assets` werden lange gecacht (Inhalts-Hash im Namen), `index.html` nie.
+
 ## VS Code
 
 - Task **Demo-Daten** legt den Demo-Bestand an (entspricht `uv run python -m finue demo --reset`).
