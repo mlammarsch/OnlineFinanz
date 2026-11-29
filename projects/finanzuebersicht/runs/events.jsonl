@@ -519,3 +519,15 @@
 {"ts": "2026-11-29T10:08:18Z", "kind": "task.add", "task": "T-139", "goal": "G-006"}
 {"ts": "2026-11-29T10:08:18Z", "kind": "task.add", "task": "T-140", "goal": "G-006"}
 {"ts": "2026-11-29T10:15:22Z", "kind": "task.add", "task": "T-141", "goal": "G-006"}
+{"ts": "2026-11-29T10:31:30Z", "kind": "task.set", "task": "T-116", "status": "running"}
+{"ts": "2026-11-29T10:31:30Z", "kind": "task.set", "task": "T-141", "status": "running"}
+{"ts": "2026-11-29T10:34:03Z", "kind": "task.set", "task": "T-117", "status": "running"}
+{"ts": "2026-11-29T10:34:04Z", "kind": "task.set", "task": "T-117", "status": "running"}
+{"ts": "2026-11-29T10:41:48Z", "kind": "task.verify", "task": "T-116", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-29T10:45:03Z", "kind": "task.verify", "task": "T-141", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-29T10:47:00Z", "kind": "task.verify", "task": "T-117", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-29T10:47:16Z", "kind": "task.set", "task": "T-121", "status": "running"}
+{"ts": "2026-11-29T10:47:44Z", "kind": "task.set", "task": "T-120", "status": "running"}
+{"ts": "2026-11-29T10:50:30Z", "kind": "task.set", "task": "T-119", "status": "running"}
+{"ts": "2026-11-29T10:56:37Z", "kind": "task.verify", "task": "T-121", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-29T10:57:23Z", "kind": "task.verify", "task": "T-120", "ok": true, "status": "done", "attempts": 1}

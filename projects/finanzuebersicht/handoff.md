@@ -25,6 +25,26 @@
   gruenem Verifikationsplan. Kein Push. Fremde Welle-Arbeit (T-116/T-141: `SPEC.md`, `status.md`,
   `queues.md`, `runs/events.jsonl`) bleibt unangetastet.
 
+- **T-120 abgeschlossen (M5 Welle 2, Design-Tokens Light/Dark, Touch-Variante und
+  `docs/design.md`; F-DES-01..09, F-MOB-01..04, Risiko low).** Claim gezielt per
+  `task-set finanzuebersicht T-120 running`. Neu: `frontend/src/styles/tokens.css`
+  (`@theme`-Tokens: Farben Light/Dark fuer Hintergrund/Flaeche 1-3/Text/Linie/Akzent
+  Orange/Erfolg/Fehler/Warnung, Schriftstufen 13/15/16/26/30 px, drei Schriftstaerken,
+  Radien 12/16/24/Pille, 4-px-Raster, Schatten Light vs. Flaechenstufen Dark, Bewegung
+  150-250 ms plus `prefers-reduced-motion`, Touch-Masse 48/8/64/72 px; `@custom-variant
+  dark` (`.dark` auf `<html>`) und `touch` (`pointer: coarse`); Inter per `@font-face`
+  nur Latin/Latin-Ext, self-hosted; `amount-nums`-Utility), `frontend/src/styles/contrast.test.ts`
+  (liest tokens.css als Rohtext, rechnet Kontraste selbst; 22 Tests), `docs/design.md`
+  (Tokens, Kontrasttabelle, Komponentenregeln). `frontend/src/styles/app.css` importiert
+  tokens.css; `frontend/src/main.tsx` laesst den breiten `@fontsource-variable/inter`-
+  Gesamtimport weg (die Schrift liefert tokens.css). **Verifikation** (`python
+  scripts/validate.py frontend`, Exit 0): lint/typecheck/test/build bestanden; `vite build`
+  buendelt **nur** `inter-latin-wght-normal` und `inter-latin-ext-wght-normal` (F-DES-01
+  belegt). Kontraste AA rechnerisch: Minimum Light `error`/`surface-3` = 5,15, Dark
+  `error`/`surface-3` = 4,60; Akzent >= 3:1; `on-accent`/`accent` Light 5,18 / Dark 7,63.
+  Evidenz `artifacts/T-120-build.md` und `T-120-verify-1795949843.json`. **Offen:** Risiko
+  low, kein separater Verifier. Kein Push.
+
 - **M5 geplant (G-006, T-116..T-141).** 26 Tasks in 10 Wellen, je Welle hoechstens drei Builder in eigenen
   Worktrees (Plan: `plan.md` Abschnitt "M5 Taskplan", Wellentabelle massgeblich). Start mit Welle 1: T-116
   (Frontend-Geruest, installiert alle npm-Abhaengigkeiten), T-117 (Dev-Modus/App-Info/Demo-Route), T-141 (volle

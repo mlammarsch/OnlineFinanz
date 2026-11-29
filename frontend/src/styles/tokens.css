@@ -1,0 +1,174 @@
+/* Design-Tokens der Finanzuebersicht (T-120, F-DES-01..09, F-MOB-01..04).
+ *
+ * Einzige Quelle aller Werte: Farben, Schrift, Radien, Abstaende, Schatten,
+ * Bewegung und Touch-Masse liegen hier als zentrale Tokens (F-DES-09).
+ * Komponenten verwenden ausschliesslich diese Tokens, keine festen Farben,
+ * Radien oder Abstaende.
+ *
+ * Tailwind CSS v4, CSS-first (D6): Die `@theme`-Tokens erzeugen die Utilities
+ * (`bg-surface-1`, `rounded-card`, `text-balance`, ...). Die Dark-Werte
+ * ueberschreiben dieselben `--color-*`-Variablen unter der Klasse `.dark` auf
+ * `<html>`; die Touch-Werte unter `@media (pointer: coarse)` (F-MOB-01).
+ */
+
+/* Dark-Mode ueber die Klasse `.dark` auf <html> (kein prefers-color-scheme,
+ * damit der Theme-Umschalter den Modus erzwingen kann). */
+@custom-variant dark (&:where(.dark, .dark *));
+/* Touch-Variante: massgeblich ist das Eingabegeraet, nicht die Breite (F-MOB-01). */
+@custom-variant touch (@media (pointer: coarse));
+
+/* Schrift Inter (F-DES-01): self-hosted ueber @fontsource-variable/inter,
+ * ausschliesslich Latin und Latin-Extended (keine Google-Server, N-SEC-05).
+ * `font-display: swap` zeigt sofort die Systemschrift, ohne unsichtbaren Text. */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@theme {
+  /* --- Farben Light (F-DES-05) ---
+   * Werte und Kontraste sind in docs/design.md tabelliert und durch
+   * src/styles/contrast.test.ts gegen WCAG 2.2 AA geprueft (F-DES-06). */
+  --color-background: #f6f6f3;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #efefeb;
+  --color-surface-3: #e4e4de;
+  --color-text-primary: #1b1b18;
+  --color-text-secondary: #56564d;
+  --color-line: #d5d5ce;
+  --color-accent: #c2410c;
+  --color-on-accent: #ffffff;
+  --color-success: #0f6b33;
+  --color-error: #b42318;
+  --color-warning: #7a5008;
+
+  /* --- Schrift (F-DES-01, F-DES-02) ---
+   * Inter mit System-Fallback; drei Schriftstaerken. */
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+
+  --text-small: 0.8125rem; /* 13 px Zusatztext */
+  --text-small--line-height: 1.4;
+  --text-body: 0.9375rem; /* 15 px Fliesstext Desktop; Touch 16 px (F-MOB-04) */
+  --text-body--line-height: 1.5;
+  --text-input: 0.9375rem; /* Eingabefeld; Touch mindestens 16 px (F-MOB-04) */
+  --text-balance: 1.625rem; /* 26 px Saldo im Kopf (24-28 px) */
+  --text-balance--line-height: 1.25;
+  --text-total: 1.875rem; /* 30 px Gesamtsaldo (28-32 px) */
+  --text-total--line-height: 1.15;
+
+  --font-weight-normal: 400;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --leading-tight: 1.4;
+  --leading-normal: 1.5;
+
+  /* --- Radien (F-DES-03) --- */
+  --radius-control: 0.75rem; /* 12 px Schaltflaechen und Eingabefelder */
+  --radius-card: 1rem; /* 16 px Karten und Panels */
+  --radius-sheet: 1.5rem; /* 24 px Bottom-Sheet (obere Kanten) */
+  --radius-pill: 9999px; /* Badges, Chips, Filter, runde Icons */
+
+  /* --- Abstandsraster 4 px (F-DES-04) --- */
+  --spacing: 0.25rem;
+
+  /* --- Flaechen und Tiefe (F-DES-04) --- */
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.06), 0 1px 3px rgb(0 0 0 / 0.08);
+
+  /* --- Bewegung (F-DES-08): 150-250 ms --- */
+  --duration-fast: 150ms;
+  --duration-slow: 250ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* --- Touch-Masse (F-MOB-02, F-MOB-03) --- */
+  --tap-target-min: 48px; /* Trefferflaeche mindestens 48 x 48 px */
+  --tap-target-gap: 8px; /* Abstand zwischen benachbarten Zielen */
+  --row-height: 64px; /* Buchungszeile im Touch-Modus */
+  --account-card-height: 72px; /* Kontokarte im Touch-Modus */
+}
+
+/* Dark-Modus: hellere Flaechenstufen statt Schatten, dunkler Hintergrund
+ * (F-DES-04). Nur die Farbvariablen wechseln, die Struktur bleibt gleich. */
+.dark {
+  color-scheme: dark;
+
+  --color-background: #131310;
+  --color-surface-1: #1d1d19;
+  --color-surface-2: #272722;
+  --color-surface-3: #33332c;
+  --color-text-primary: #f3f3ef;
+  --color-text-secondary: #b7b7ad;
+  --color-line: #3c3c35;
+  --color-accent: #fb923c;
+  --color-on-accent: #1b1b18;
+  --color-success: #4ade80;
+  --color-error: #f87171;
+  --color-warning: #fbbf24;
+
+  /* Dark hebt Flaechen durch hellere Stufen ab, nicht durch Schatten. */
+  --shadow-card: none;
+}
+
+/* Touch-Modus (F-MOB-01): Fliesstext und Eingabefelder mindestens 16 px, damit
+ * iOS nicht automatisch zoomt (F-MOB-04). */
+@media (pointer: coarse) {
+  :root {
+    --text-body: 1rem; /* 16 px */
+    --text-input: 1rem; /* 16 px */
+  }
+}
+
+/* Bewegung reduzieren (F-DES-08): Uebergaenge entfallen. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-slow: 0ms;
+  }
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-background);
+    color: var(--color-text-primary);
+  }
+
+  body {
+    margin: 0;
+  }
+
+  /* Kein Element nimmt ohne Not Animation entgegen, wenn Bewegung reduziert
+   * ist (F-DES-08). */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Betraege, Salden, Daten und IBANs mit gleich breiten Ziffern (F-DES-01).
+ * Tailwind bringt `tabular-nums` mit; `amount-nums` ist die sprechende
+ * Token-Utility fuer Betragsspalten. */
+@utility amount-nums {
+  font-variant-numeric: tabular-nums;
+}
