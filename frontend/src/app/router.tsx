@@ -60,11 +60,11 @@ function detailClasses(onDetail: boolean, panelVisible: boolean): string {
 
 /** App-Shell um die drei Bereiche (F-UI-01, F-UI-03). */
 function Shell() {
-  const { accountId, groupId, transactionId } = useParams()
+  const { accountId, groupId, transactionId, orderId } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
 
-  const onDetail = transactionId !== undefined
+  const onDetail = transactionId !== undefined || orderId !== undefined
   const onTransactions = !onDetail && (accountId !== undefined || groupId !== undefined)
   const activePane: ActivePane = onDetail ? 'detail' : onTransactions ? 'transactions' : 'accounts'
 
@@ -172,6 +172,7 @@ export function AppRoutes() {
       <Route path="/" element={<Shell />} />
       <Route path="/konten/:accountId" element={<Shell />} />
       <Route path="/konten/:accountId/buchung/:transactionId" element={<Shell />} />
+      <Route path="/konten/:accountId/auftrag/:orderId" element={<Shell />} />
       <Route path="/gruppen/:groupId" element={<Shell />} />
       <Route path="/gruppen/:groupId/buchung/:transactionId" element={<Shell />} />
       <Route path="/design" element={<DesignPage />} />

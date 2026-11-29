@@ -272,6 +272,8 @@ export interface StandingOrder {
   currency: string | null
   interval: string | null
   next_execution: string | null
+  first_execution: string | null
+  last_execution: string | null
   last_seen_at: string
 }
 
