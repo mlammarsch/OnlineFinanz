@@ -1,0 +1,8 @@
+# Regression: uv run pytest tests/e2e/test_transactions_pane.py -m e2e -q
+
+......                                                                   [100%]
+6 passed, 1 warning in 31.34s
+
+Belegt, dass der geaenderte TransactionsHeader (Kontokopf unveraendert:
+BankAvatar + Name + Saldo, Kontenzahl erst ab mehreren Konten) die
+Kontoansicht nicht bricht (F-BUC-01..04).

@@ -1,0 +1,10 @@
+# uv run pytest tests/e2e/test_group_view.py -m e2e -q
+
+....                                                                     [100%]
+4 passed, 1 warning in 28.75s
+
+Abgedeckt (T-134, F-BUC-05/F-BUC-01/F-BUC-03/F-UI-01):
+- test_gruppenkopf_gestapelte_icons_name_summe_und_kontenzahl
+- test_zeilen_beider_konten_tragen_kontokennzeichnung
+- test_tagessaldo_der_ersten_tagesgruppe_laut_api
+- test_klick_auf_zeile_navigiert_zur_gruppen_detailroute
