@@ -2,6 +2,24 @@
 
 ## Next actions
 
+- **T-123 abgeschlossen (M5 Welle 3, Basiskomponenten I: Button, IconButton, Card, Badge, Skeleton,
+  Amount, BankAvatar, Checkbox, FocusRing; F-DES-*, F-MOB-02, F-KTO-08 Stufe 3, Risiko low).** Claim
+  gezielt per `task-set finanzuebersicht T-123 running` (gemeinsamer Arbeitsbaum). Neu/geaendert unter
+  `frontend/src/components/ui/`: `focusRing.ts` (Fokusrahmen ueber `--color-accent`, unsichtbare
+  Touch-Trefferflaeche 48 px, `cn`), `Button.tsx` (primaer/sekundaer/geist), `IconButton.tsx`
+  (Pflicht-`aria-label`), `Card.tsx` (Radius 16, aktiver Zustand mit Akzentrand), `Badge.tsx`
+  (Pille, Zaehler/Statusmarke), `Skeleton.tsx` (`motion-safe:animate-pulse`), `Amount.tsx`
+  (tabular-nums, Vorzeichen/Farbe), `BankAvatar.tsx` (Bild oder Initialen mit deterministischem
+  Farbton), `Checkbox.tsx` (kleines Kaestchen, Touch-Trefferflaeche 48 px), `BankAvatar.test.ts`
+  (Vitest: Initialen, stabile Farbableitung). Kein `index.ts`, keine Aenderung an
+  `package.json`/Lockfile, keine M6/M7-Funktion. **Verifikation** (`python scripts/validate.py
+  frontend`, Exit 0): lint (ohne Warnungen), typecheck, Vitest (**5 Dateien, 46 Tests**; +4 neue),
+  build bestanden. Evidenz `artifacts/T-123-build.md` und `T-123-verify-1795950720.json`; Commit
+  `2cf477b`. **Offen:** Risiko low, kein separater Verifier. Kein Push. E2E entfaellt, weil T-122
+  noch `pending` ist (plan.md: E2E "sobald T-122 vorliegt"). Fremde Welle-Arbeit (T-122
+  `scripts/validate.py`/`pyproject.toml`/`tests/e2e/`, T-124 `frontend/src/app/`/`routes/`,
+  `SPEC.md`, `config.py`, `status.md`) blieb unangetastet.
+
 - **T-119 umgesetzt (M5 Welle 2, Auslieferung `frontend/dist` mit SPA-Fallback durch FastAPI; D6,
   F-MOB-05, F-CON-02, N-OPS-06, Risiko medium).** Claim gezielt per
   `python hx.py task-set finanzuebersicht T-119 running` (gemeinsamer Arbeitsbaum). Konflikt-Check:

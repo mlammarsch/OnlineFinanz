@@ -95,6 +95,8 @@
 - [ ] T-120/Vitest-CSS: `import tokensCss from './tokens.css?raw'` (und `?inline`) liefert in Vitest einen leeren String, weil Vitest CSS-Importe mockt (auch mit Query). Behelf: der Kontrasttest liest `tokens.css` zur Laufzeit ueber `node:fs`, was ohne `@types/node` ein `@ts-expect-error` am Import erzwingt. Bei Gelegenheit `@types/node` als devDependency aufnehmen (gehoert zu T-116, damit die Abhaengigkeiten zentral bleiben) oder in `vite.config.ts` eine Alias-/`assetsInclude`-Regel fuer `?raw` definieren; dann kann der `@ts-expect-error` entfallen.
 - [ ] T-120/Fremddatei-Block: Der planweite `validate.py frontend`-Block (ESLint ueber das ganze `frontend/`) war zwischenzeitlich nur durch die noch unfertige Parallelarbeit von T-121 (`frontend/src/api/client.ts`, `no-useless-assignment`) rot, nicht durch T-120. Bei geteiltem Arbeitsbaum die Verifikation eines Tasks auf die eigenen Dateien begrenzen oder Builder je Welle in isolierten Worktrees starten (bestehender T-091/T-095-Kandidat), sonst haengt `task-done` an fremdem Zwischenstand.
 
+- [ ] T-123/validate.py-Robustheit: Ein transientes, halb geschriebenes Fremddatei-Artefakt im geteilten Arbeitsbaum liess `python scripts/validate.py frontend` mit einem `UnicodeEncodeError` (cp1252 kann `✖` aus der ESLint-Ausgabe nicht kodieren) statt mit einem klaren Fehlerbericht enden. `validate.py` sollte seine Ausgabe robust schreiben (`sys.stdout.reconfigure(encoding="utf-8", errors="replace")`). Zugleich belegt das den bestehenden Kandidaten "Builder je Welle in isolierten Worktrees".
+
 ## recurring
 
 - (empty)
