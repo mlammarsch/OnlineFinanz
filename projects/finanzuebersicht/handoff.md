@@ -2,6 +2,13 @@
 
 ## Next actions
 
+- **M5 geplant (G-006, T-116..T-140, Commit `f400c2b`).** 25 Tasks in 10 Wellen, je Welle hoechstens drei
+  Builder in eigenen Worktrees (Plan: `plan.md` Abschnitt "M5 Taskplan"). Start mit Welle 1: T-116
+  (Frontend-Geruest, installiert alle npm-Abhaengigkeiten), T-117 (Dev-Modus/App-Info/Demo-Route), T-118
+  (Auftrags-Vorschau im Service). Claim gezielt per `task-set <T> running`. Wellen-Gate: Welle 4 erst nach T-122
+  (Playwright-Infrastruktur, nicht in `depends_on` eingetragen). Offen beim Owner: die noch nicht committete
+  SPEC-Aenderung F-KTO-01 (IBAN ohne Maskierung). Nach Freigabe kommt ein kleiner Backend-Task dazu.
+
 - **T-107 M4-Abnahme und Aufraeumen ausgefuehrt (M4, G-005, Risiko medium).** Claim gezielt
   per `task-set finanzuebersicht T-107 running` (kein fachlicher Neubau). Gesamtabnahme
   `python scripts/validate.py m4` **gruen (Exit 0, gemessen 311.3 s)**: m0 (7 Checks), m1 lint
