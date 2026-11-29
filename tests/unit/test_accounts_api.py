@@ -1,6 +1,6 @@
 """Tests der Konten-API (T-088).
 
-Referenziert F-KTO-01 (Kontenliste mit maske, Saldo, letzter Sync), F-KTO-02
+Referenziert F-KTO-01 (Kontenliste mit voller IBAN und maske, Saldo, letzter Sync), F-KTO-02
 (Gesamtsaldo, Fremdwaehrung getrennt), F-KTO-04 (Details pflegen, IBAN
 validiert), F-KTO-05b (Offline-Konto), F-KTO-06 (Archivieren/Wiederherstellen),
 F-CON-02 (Versionspruefung, 409) und F-CON-04 (Ereignis account.changed).
@@ -60,8 +60,8 @@ def _add_sync_run(client: TestClient, account_id: int, *, status: str, kind: str
 # ------------------------------------------------------------------ F-KTO-01
 
 
-def test_listen_liefert_kontofelder_und_maskierte_iban(client: TestClient) -> None:
-    """F-KTO-01: Liste zeigt Name, Typ, maskierte IBAN, Waehrung, Saldo, Quelle, version."""
+def test_listen_liefert_kontofelder_und_volle_iban(client: TestClient) -> None:
+    """F-KTO-01: Liste zeigt Name, Typ, volle IBAN, Waehrung, Saldo, Quelle, version."""
 
     account_id = _add_account(
         client,
@@ -81,8 +81,11 @@ def test_listen_liefert_kontofelder_und_maskierte_iban(client: TestClient) -> No
     assert item["id"] == account_id
     assert item["name"] == "Giro"
     assert item["account_type"] == "Girokonto"
+    # Owner-Freigabe 2026-11-29: volle IBAN unmaskiert, ohne Leerzeichen.
+    assert item["iban"] == VALID_IBAN
+    assert VALID_IBAN in response.text
+    # iban_masked bleibt fuer bestehende Nutzer unveraendert erhalten.
     assert item["iban_masked"] == "DE89**************3000"
-    assert VALID_IBAN not in response.text  # volle IBAN nicht in der Liste
     assert item["currency"] == "EUR"
     assert item["balance_cents"] == 123456
     assert item["source"] == "datei"
@@ -91,6 +94,33 @@ def test_listen_liefert_kontofelder_und_maskierte_iban(client: TestClient) -> No
     assert item["icon_url"] is None
     assert item["version"] == 1
     assert item["last_sync_at"] is None
+
+
+def test_liste_ohne_iban_liefert_null(client: TestClient) -> None:
+    """F-KTO-01: Ohne IBAN liefert die Liste ``iban`` und ``iban_masked`` als ``null``."""
+
+    _add_account(client, name="Bargeld")
+
+    item = client.get("/api/accounts").json()["items"][0]
+
+    assert item["iban"] is None
+    assert item["iban_masked"] is None
+
+
+def test_liste_entfernt_leerzeichen_der_iban(client: TestClient) -> None:
+    """F-KTO-01: Die volle IBAN wird ohne Leerzeichen geliefert."""
+
+    account_id = _add_account(client, iban=VALID_IBAN)
+    with _session(client) as session:
+        # Direkter DB-Schreibzugriff mit Leerzeichen: die Liste normalisiert.
+        account = session.get(Account, account_id)
+        assert account is not None
+        account.iban = "DE89 3704 0044 0532 0130 00"
+        session.commit()
+
+    item = client.get("/api/accounts").json()["items"][0]
+
+    assert item["iban"] == VALID_IBAN
 
 
 def test_liste_zeigt_icon_verweis(client: TestClient) -> None:

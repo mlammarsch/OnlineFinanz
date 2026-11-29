@@ -42,7 +42,7 @@ from finue.api.sync import SyncJobView, job_view
 from finue.models.account import Account
 from finue.models.bank import BankAccess
 from finue.services import bank_access as access_service
-from finue.services.accounts import AccountValidationError, mask_iban
+from finue.services.accounts import AccountValidationError, mask_iban, normalize_iban
 from finue.services.events import EventBus
 from finue.services.fints_wizard import (
     AccountCreationResult,
@@ -132,10 +132,15 @@ class AccountsCreateRequest(BaseModel):
 
 
 class CreatedAccountView(BaseModel):
-    """Ein neu angelegtes FinTS-Konto ohne vollstaendige IBAN (F-KTO-01)."""
+    """Ein neu angelegtes FinTS-Konto mit voller und maskierter IBAN (F-KTO-01).
+
+    ``iban`` ist die volle IBAN ohne Leerzeichen (Owner-Freigabe 2026-11-29);
+    ``iban_masked`` bleibt fuer bestehende Nutzer unveraendert erhalten.
+    """
 
     id: int
     name: str
+    iban: str | None
     iban_masked: str | None
     currency: str
     account_type: str | None
@@ -187,6 +192,7 @@ def _created_dto(account: Account) -> CreatedAccountView:
     return CreatedAccountView(
         id=account.id,
         name=account.name,
+        iban=None if account.iban is None else normalize_iban(account.iban),
         iban_masked=mask_iban(account.iban),
         currency=account.currency,
         account_type=account.account_type,

@@ -122,14 +122,21 @@ Die Fachlogik liegt in `backend/finue/services/accounts.py`; die Router
 `backend/finue/api/accounts.py` und `backend/finue/api/groups.py` uebersetzen
 nur HTTP. Beide Router bringen ihr `prefix="/api"` und die Auth-Naht selbst mit.
 
-### IBAN-Maskierung (F-KTO-01)
+### IBAN-Darstellung (F-KTO-01)
 
-Die **Kontenliste** zeigt eine maskierte IBAN (`iban_masked`): Die ersten vier
-Zeichen (Laenderkennung und Pruefziffern) und die letzten vier Zeichen bleiben
-sichtbar, alle Zeichen dazwischen werden durch je ein `*` ersetzt; Leerzeichen
-werden vorher entfernt. Beispiele: `DE89370400440532013000` →
-`DE89**************3000`, `DE12` → `****`. Die **Detailansicht**
-(`GET /api/accounts/{id}`) liefert zum Pflegen die volle `iban` (F-KTO-04).
+Seit der Owner-Freigabe vom 2026-11-29 zeigt F-KTO-01 die IBAN unmaskiert. Die
+**Kontenliste** (`GET /api/accounts`) liefert je Konto die volle `iban` (ohne
+Leerzeichen) und zusaetzlich die unveraenderte `iban_masked` fuer bestehende
+Nutzer (API-E2E, spaeter MCP); die UI zeigt `iban`. Ohne IBAN sind beide Felder
+`null`. Die Maskenregel (nur noch fuer `iban_masked`) bleibt unveraendert: Die
+ersten vier Zeichen (Laenderkennung und Pruefziffern) und die letzten vier
+Zeichen bleiben sichtbar, alle Zeichen dazwischen werden durch je ein `*`
+ersetzt; Leerzeichen werden vorher entfernt. Beispiele:
+`DE89370400440532013000` → `DE89**************3000`, `DE12` → `****`. Die
+**Detailansicht** (`GET /api/accounts/{id}`) liefert dieselbe volle `iban`
+(F-KTO-04). Auch die Kontoliste des FinTS-Anlage-Assistenten
+(`POST /api/bank-accesses/{id}/accounts`, Feld `created`) traegt `iban` neben
+`iban_masked`.
 
 ### Gesamtsaldo und Fremdwaehrung (F-KTO-02)
 

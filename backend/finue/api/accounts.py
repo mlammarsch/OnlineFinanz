@@ -6,9 +6,10 @@ Paginierung ``{items, next_cursor}``, Versionsfeld mit 409 und aktuellem Stand
 ``account.changed`` (F-CON-04). Die Fachlogik liegt in
 :mod:`finue.services.accounts`; dieser Router uebersetzt nur HTTP.
 
-Maskierte IBAN: Die Kontenliste zeigt die IBAN nach der Regel in ``docs/api.md``
-(erste und letzte vier Zeichen sichtbar); die Detailansicht liefert die volle
-IBAN zum Pflegen (F-KTO-04).
+IBAN-Darstellung: Die Kontenliste liefert seit der Owner-Freigabe vom 2026-11-29
+je Konto die volle ``iban`` (ohne Leerzeichen) und zusaetzlich die unveraenderte
+``iban_masked`` (Regel in ``docs/api.md``); die Detailansicht liefert dieselbe
+volle ``iban`` zum Pflegen (F-KTO-04).
 """
 
 from __future__ import annotations
@@ -42,6 +43,7 @@ from finue.services.accounts import (
     latest_sync_times,
     list_accounts,
     mask_iban,
+    normalize_iban,
     set_archived,
     update_account,
 )
@@ -87,11 +89,16 @@ class AccountTotal(BaseModel):
 
 
 class AccountSummary(BaseModel):
-    """Eintrag der Kontenliste (F-KTO-01)."""
+    """Eintrag der Kontenliste (F-KTO-01).
+
+    ``iban`` ist die volle IBAN ohne Leerzeichen (Owner-Freigabe 2026-11-29);
+    ``iban_masked`` bleibt fuer bestehende Nutzer unveraendert erhalten.
+    """
 
     id: int
     name: str
     account_type: str | None
+    iban: str | None
     iban_masked: str | None
     currency: str
     balance_cents: int | None
@@ -106,9 +113,11 @@ class AccountSummary(BaseModel):
 
 
 class AccountDetail(AccountSummary):
-    """Kontodetails zum Ansehen und Pflegen (F-KTO-04)."""
+    """Kontodetails zum Ansehen und Pflegen (F-KTO-04).
 
-    iban: str | None
+    Die volle ``iban`` erbt die Detailansicht aus :class:`AccountSummary`.
+    """
+
     opening_balance_cents: int
     active: bool
     bank_access_id: int | None
@@ -155,6 +164,12 @@ def _icon_url(has_icon: bool, account_id: int) -> str | None:
     return _ICON_URL_TEMPLATE.format(account_id=account_id) if has_icon else None
 
 
+def _full_iban(value: str | None) -> str | None:
+    """Liefert die volle IBAN ohne Leerzeichen (F-KTO-01, ohne Maskierung)."""
+
+    return None if value is None else normalize_iban(value)
+
+
 def _summary(account: Account, last_sync: datetime | None) -> AccountSummary:
     """Baut einen Listeneintrag aus einem Konto."""
 
@@ -163,6 +178,7 @@ def _summary(account: Account, last_sync: datetime | None) -> AccountSummary:
         id=account.id,
         name=account.name,
         account_type=account.account_type,
+        iban=_full_iban(account.iban),
         iban_masked=mask_iban(account.iban),
         currency=account.currency,
         balance_cents=account.balance_cents,
@@ -183,7 +199,6 @@ def _detail(account: Account, last_sync: datetime | None) -> AccountDetail:
     base = _summary(account, last_sync)
     return AccountDetail(
         **base.model_dump(),
-        iban=account.iban,
         opening_balance_cents=account.opening_balance_cents,
         active=account.active,
         bank_access_id=account.bank_access_id,

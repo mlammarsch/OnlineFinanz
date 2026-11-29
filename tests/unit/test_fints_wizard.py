@@ -423,6 +423,9 @@ def test_konten_anlegen_ohne_doppelte_iban_f_kto_05a(tmp_path: Path) -> None:
         assert [item["name"] for item in body["created"]] == ["Kreditkarte"]
         assert body["skipped"] == [VALID_IBAN_GIRO, VALID_IBAN_CARD]
         assert body["created"][0]["source"] == "fints"
+        # F-KTO-01 (Owner-Freigabe 2026-11-29): volle IBAN neben der Maske.
+        assert body["created"][0]["iban"] == VALID_IBAN_CARD
+        assert body["created"][0]["iban_masked"] is not None
 
         with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
             from sqlalchemy import select
