@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -38,6 +39,7 @@ BLOCKS = [
     "concurrency",
     "backup",
     "docker",
+    "frontend",
 ]
 
 REQUIRED_FILES = [
@@ -541,6 +543,81 @@ API_E2E_CHECK: tuple[str, Callable[[], Result]] = (
     check_api_e2e,
 )
 
+# Der Frontend-Block (T-116, D6) prueft das Vite-/React-Projekt unter frontend/
+# mit npm: ESLint, TypeScript (tsc --noEmit), Vitest und den Produktionsbau.
+# node_modules wird nur bei Bedarf per ``npm ci`` aus dem Lockfile hergestellt;
+# Fehlerausgaben werden mehrzeilig durchgereicht, damit der Fehlschlag lesbar ist.
+FRONTEND_DIR = ROOT / "frontend"
+
+
+def _run_frontend_step(label: str, cmd: list[str]) -> Result:
+    """Einen npm-Schritt im ``frontend/``-Verzeichnis ausfuehren.
+
+    Bei Erfolg die letzte Ausgabezeile, bei Fehlschlag der vollstaendige
+    Fehlertext (mehrzeilig) mit Exit-Code.
+    """
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=FRONTEND_DIR,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except Exception as exc:  # Pruefung darf nie still abbrechen
+        return False, f"{label}: Fehler beim Ausfuehren: {exc!r}"
+    stdout = proc.stdout or ""
+    stderr = proc.stderr or ""
+    if proc.returncode == 0:
+        lines = [line for line in stdout.strip().splitlines() if line.strip()]
+        return True, lines[-1] if lines else "bestanden"
+    detail = "\n".join(line for line in (stderr + "\n" + stdout).strip().splitlines() if line.strip())
+    return False, f"{label} fehlgeschlagen (Exit {proc.returncode}):\n{detail or 'keine Ausgabe'}"
+
+
+def check_frontend() -> Result:
+    """Frontend lint/typecheck/test/build (T-116, D6).
+
+    Referenziert D6 (React, TypeScript, Vite, Tailwind CSS v4, Vitest, ESLint).
+    Stellt die Abhaengigkeiten nur bei fehlendem ``frontend/node_modules`` aus dem
+    Lockfile her (``npm ci``) und fuehrt dann ESLint (``npm run lint``), die
+    Typpruefung (``npm run typecheck``), die Vitest-Laeufe (``npm run test``) und
+    den Produktionsbau (``npm run build``) aus. Der Exit-Code jedes Schritts
+    entscheidet; Fehlerausgaben werden mehrzeilig ausgegeben.
+    """
+    if not (FRONTEND_DIR / "package.json").is_file():
+        return False, "frontend/package.json fehlt"
+    npm = shutil.which("npm")
+    if npm is None:
+        return False, "npm nicht gefunden (Node.js fehlt?)"
+
+    installed = (FRONTEND_DIR / "node_modules").is_dir()
+    steps: list[tuple[str, list[str]]] = []
+    if not installed:
+        steps.append(("npm ci", [npm, "ci"]))
+    steps.extend(
+        [
+            ("lint", [npm, "run", "lint"]),
+            ("typecheck", [npm, "run", "typecheck"]),
+            ("test", [npm, "run", "test"]),
+            ("build", [npm, "run", "build"]),
+        ]
+    )
+
+    for label, cmd in steps:
+        ok, msg = _run_frontend_step(label, cmd)
+        if not ok:
+            return False, msg
+    prefix = "node_modules vorhanden, npm ci uebersprungen; " if installed else "npm ci; "
+    return True, f"{prefix}lint, typecheck, test, build bestanden"
+
+
+FRONTEND_CHECK: tuple[str, Callable[[], Result]] = (
+    "Frontend lint/typecheck/test/build (Vite, React, TS, Tailwind v4, Vitest, T-116)",
+    check_frontend,
+)
+
 STAGE_M4: list[tuple[str, Callable[[], Result]]] = [
     ROUNDTRIP_CHECK,
     PERF_CHECK,
@@ -561,6 +638,7 @@ IMPLEMENTED: dict[str, list[tuple[str, Callable[[], Result]]]] = {
     "perf": [PERF_CHECK],
     "concurrency": [CONCURRENCY_CHECK],
     "api-e2e": [API_E2E_CHECK],
+    "frontend": [FRONTEND_CHECK],
 }
 
 

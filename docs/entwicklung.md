@@ -20,6 +20,33 @@ uv run python -m finue serve         # Server starten (genau ein Worker, D3)
 Der Server laeuft danach auf `http://127.0.0.1:8000`; Gesundheitspruefung unter
 `http://127.0.0.1:8000/api/health`.
 
+## Frontend
+
+Voraussetzung: Node.js mit npm. Alle Befehle laufen im Verzeichnis `frontend/`.
+
+```powershell
+npm ci        # Abhaengigkeiten aus package-lock.json installieren
+npm run dev   # Vite-Entwicklungsserver auf http://127.0.0.1:5173
+```
+
+Der Entwicklungsserver leitet alle Aufrufe unter `/api` per Proxy an den
+Backend-Server auf `http://127.0.0.1:8000` weiter; das gilt auch fuer
+Server-Sent Events (`GET /api/events`, F-UI-07), deren Antwort nicht gepuffert
+wird. Backend und Frontend werden parallel gestartet.
+
+Weitere Skripte:
+
+```powershell
+npm run lint       # ESLint (flat config, typescript-eslint, react-hooks)
+npm run typecheck  # tsc --noEmit
+npm run test       # Vitest
+npm run build      # Produktionsbau nach frontend/dist
+```
+
+Der Block `frontend` in `scripts/validate.py` fuehrt diese vier Schritte aus und
+stellt die Abhaengigkeiten nur bei fehlendem `frontend/node_modules` per `npm ci`
+aus dem Lockfile her.
+
 ## VS Code
 
 - Task **Demo-Daten** legt den Demo-Bestand an (entspricht `uv run python -m finue demo --reset`).

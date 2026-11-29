@@ -1,0 +1,4 @@
+# Frontend-Abhaengigkeiten und Build-Ausgabe
+node_modules/
+dist/
+.vite/

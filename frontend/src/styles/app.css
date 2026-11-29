@@ -1,0 +1,3 @@
+/* Tailwind CSS v4, CSS-first (D6): eine Import-Zeile genuegt, die Konfiguration
+   liegt in CSS. Die Design-Tokens (tokens.css) ergaenzt T-120. */
+@import "tailwindcss";
