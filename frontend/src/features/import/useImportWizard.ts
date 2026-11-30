@@ -23,6 +23,12 @@ import { useCallback, useState } from 'react'
 import { ApiError } from '../../api/client'
 import type { ImportDetection } from '../../api/types'
 import {
+  emptyMapping,
+  mappingFromTemplate,
+  validateMapping,
+  type MappingState,
+} from './mappingModel'
+import {
   correctionQueryParams,
   effectiveCorrection,
   rawPreviewRows,
@@ -52,10 +58,18 @@ export interface ImportWizardController {
   detection: ImportDetection | null
   overrides: Partial<ImportCorrections>
   previewLines: string[][]
+  /** Zuordnung Quellfeld -> Buchungsfeld (F-IMP-03). */
+  mapping: MappingState
+  /** True, wenn die Zuordnung alle Pflichtfelder traegt (F-IMP-03). */
+  mappingValid: boolean
   busy: boolean
   error: string | null
   expired: boolean
   setStep: (step: ImportStep) => void
+  /** Uebernimmt eine geaenderte Zuordnung (F-IMP-03). */
+  setMapping: (mapping: MappingState) => void
+  /** Uebernimmt das Mapping einer angewendeten Vorlage (F-IMP-05). */
+  applyTemplate: (mapping: Record<string, unknown>) => void
   chooseFile: (file: File) => void
   applyOverrides: (patch: Partial<ImportCorrections>) => void
   retryDetect: () => void
@@ -162,6 +176,7 @@ export function useImportWizard(): ImportWizardController {
   const [kind, setKind] = useState<string | null>(null)
   const [overrides, setOverrides] = useState<Partial<ImportCorrections>>({})
   const [previewLines, setPreviewLines] = useState<string[][]>([])
+  const [mapping, setMapping] = useState<MappingState>(emptyMapping)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [expired, setExpired] = useState(false)
@@ -251,9 +266,14 @@ export function useImportWizard(): ImportWizardController {
     setKind(null)
     setOverrides({})
     setPreviewLines([])
+    setMapping(emptyMapping())
     setBusy(false)
     setError(null)
     setExpired(false)
+  }, [])
+
+  const applyTemplate = useCallback((stored: Record<string, unknown>): void => {
+    setMapping(mappingFromTemplate(stored))
   }, [])
 
   return {
@@ -264,10 +284,14 @@ export function useImportWizard(): ImportWizardController {
     detection,
     overrides,
     previewLines,
+    mapping,
+    mappingValid: validateMapping(mapping).valid,
     busy,
     error,
     expired,
     setStep,
+    setMapping,
+    applyTemplate,
     chooseFile,
     applyOverrides,
     retryDetect,

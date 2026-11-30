@@ -1,0 +1,8 @@
+# T-156 — Vitest (frontend/ npx vitest run)
+
+Test Files  22 passed (22)
+     Tests  190 passed (190)
+  Duration  1.39s
+
+Neue Tests dieses Tasks (mappingModel.test.ts + wizardModel.test.ts im Ordner):
+ npx vitest run src/features/import  ->  Test Files 2 passed (2), Tests 31 passed (31)

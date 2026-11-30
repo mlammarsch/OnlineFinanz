@@ -68,10 +68,14 @@ export function ImportWizard({ open, onOpenChange, accountId, trigger, className
     detection,
     overrides,
     previewLines,
+    mapping,
+    mappingValid,
     busy,
     error,
     expired,
     setStep,
+    setMapping,
+    applyTemplate,
     chooseFile,
     applyOverrides,
     retryDetect,
@@ -82,7 +86,8 @@ export function ImportWizard({ open, onOpenChange, accountId, trigger, className
     detection !== null && detection.csv !== null ? effectiveCorrection(detection.csv, overrides) : null
   const next = nextStep(kind, step)
   const previous = previousStep(kind, step)
-  const canProceed = detection !== null && !busy
+  // "Weiter" erst bei gueltiger Zuordnung (F-IMP-03).
+  const canProceed = detection !== null && !busy && (step !== 'mapping' || mappingValid)
 
   const handleOpenChange = (nextOpen: boolean): void => {
     if (!nextOpen) {
@@ -156,7 +161,18 @@ export function ImportWizard({ open, onOpenChange, accountId, trigger, className
             onRestart={restart}
           />
         ) : null}
-        {step === 'mapping' ? <StepMapping /> : null}
+        {step === 'mapping' ? (
+          <StepMapping
+            kind={kind}
+            mapping={mapping}
+            accountId={accountId}
+            previewLines={previewLines}
+            hasHeader={correction?.has_header ?? true}
+            correction={correction}
+            onChange={setMapping}
+            onApplyTemplate={applyTemplate}
+          />
+        ) : null}
         {step === 'preview' ? <StepPreview /> : null}
         {step === 'import' ? (
           <p data-testid="import-step-final" className="text-body text-text-secondary">
