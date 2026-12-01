@@ -14,6 +14,7 @@ import { StepDetect } from './StepDetect'
 import { StepFile } from './StepFile'
 import { StepMapping } from './StepMapping'
 import { StepPreview } from './StepPreview'
+import { StepResult } from './StepResult'
 import { useImportWizard } from './useImportWizard'
 
 export interface ImportWizardProps {
@@ -61,7 +62,7 @@ function WizardStepBar({ kind, current }: { kind: string | null; current: Import
  * (F-DES-09), UI-Texte Deutsch, Symbole nur Lucide (F-DES-07).
  */
 export function ImportWizard({ open, onOpenChange, accountId, trigger, className }: ImportWizardProps) {
-  const wizard = useImportWizard()
+  const wizard = useImportWizard(accountId)
   const {
     step,
     kind,
@@ -73,12 +74,23 @@ export function ImportWizard({ open, onOpenChange, accountId, trigger, className
     busy,
     error,
     expired,
+    preview,
+    previewBusy,
+    previewError,
+    run,
+    importBusy,
+    importError,
+    restoreAvailable,
+    restoreExisting,
     setStep,
     setMapping,
     applyTemplate,
     chooseFile,
     applyOverrides,
     retryDetect,
+    loadPreview,
+    executeImport,
+    setRestoreExisting,
     restart,
   } = wizard
 
@@ -94,6 +106,17 @@ export function ImportWizard({ open, onOpenChange, accountId, trigger, className
       restart()
     }
     onOpenChange(nextOpen)
+  }
+
+  /** "Weiter" laedt beim Wechsel in die Vorschau die Zeilen-Klassifikation (F-IMP-06). */
+  const goNext = (): void => {
+    if (next === null) {
+      return
+    }
+    if (next === 'preview') {
+      loadPreview()
+    }
+    setStep(next)
   }
 
   return (
@@ -127,7 +150,7 @@ export function ImportWizard({ open, onOpenChange, accountId, trigger, className
               data-testid="import-next"
               disabled={!canProceed}
               className="touch:w-full"
-              onClick={() => setStep(next)}
+              onClick={goNext}
             >
               Weiter
             </Button>
@@ -173,11 +196,30 @@ export function ImportWizard({ open, onOpenChange, accountId, trigger, className
             onApplyTemplate={applyTemplate}
           />
         ) : null}
-        {step === 'preview' ? <StepPreview /> : null}
+        {step === 'preview' ? (
+          <StepPreview
+            preview={preview}
+            busy={previewBusy}
+            error={previewError}
+            expired={expired}
+            restoreAvailable={restoreAvailable}
+            restoreExisting={restoreExisting}
+            onRestoreChange={setRestoreExisting}
+            onReload={loadPreview}
+            onRestart={restart}
+          />
+        ) : null}
         {step === 'import' ? (
-          <p data-testid="import-step-final" className="text-body text-text-secondary">
-            Der eigentliche Import folgt mit einem spaeteren Schritt (T-158).
-          </p>
+          <StepResult
+            run={run}
+            busy={importBusy}
+            error={importError}
+            expired={expired}
+            canExecute={detection !== null && accountId !== null}
+            onExecute={executeImport}
+            onRestart={restart}
+            onFinish={() => handleOpenChange(false)}
+          />
         ) : null}
       </div>
     </Dialog>
