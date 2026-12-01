@@ -125,7 +125,7 @@ export function ExternalRefEditor({ transactionId, externalRef, version }: Exter
           maxLength={MAX_LENGTH}
           autoComplete="off"
           onChange={(event) => change(event.target.value)}
-          className={`min-h-10 w-full rounded-control border border-line bg-surface-1 px-3 text-input text-text-primary ${focusRing}`}
+          className={`min-h-10 w-full rounded-control border border-line bg-surface-1 px-3 text-input text-text-primary touch:min-h-12 ${focusRing}`}
         />
         <div className="flex justify-end">
           <Button type="submit" variant="secondary" disabled={setRef.isPending}>
