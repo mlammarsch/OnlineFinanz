@@ -597,3 +597,55 @@
 {"ts": "2026-11-29T19:51:23Z", "kind": "task.add", "task": "T-159", "goal": "G-007"}
 {"ts": "2026-11-29T19:51:23Z", "kind": "task.add", "task": "T-160", "goal": "G-007"}
 {"ts": "2026-11-29T19:51:23Z", "kind": "task.add", "task": "T-161", "goal": "G-007"}
+{"ts": "2026-11-29T20:01:12Z", "kind": "task.set", "task": "T-142", "status": "running"}
+{"ts": "2026-11-29T20:01:15Z", "kind": "task.set", "task": "T-146", "status": "running"}
+{"ts": "2026-11-29T20:03:41Z", "kind": "task.set", "task": "T-143", "status": "running"}
+{"ts": "2026-11-29T20:12:50Z", "kind": "task.verify", "task": "T-146", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-29T20:15:45Z", "kind": "task.verify", "task": "T-143", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-29T20:17:44Z", "kind": "task.set", "task": "T-144", "status": "running"}
+{"ts": "2026-11-29T20:24:37Z", "kind": "task.verify", "task": "T-142", "ok": false, "status": "pending", "attempts": 1}
+{"ts": "2026-11-29T20:30:27Z", "kind": "task.set", "task": "T-142", "status": "running"}
+{"ts": "2026-11-29T20:31:04Z", "kind": "task.verify", "task": "T-142", "ok": true, "status": "done", "attempts": 2}
+{"ts": "2026-11-29T20:32:55Z", "kind": "task.verify", "task": "T-144", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-29T20:34:41Z", "kind": "task.set", "task": "T-145", "status": "running"}
+{"ts": "2026-11-29T20:34:49Z", "kind": "task.set", "task": "T-145", "status": "running"}
+{"ts": "2026-11-29T20:51:54Z", "kind": "task.verify", "task": "T-145", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-29T20:52:49Z", "kind": "task.set", "task": "T-149", "status": "running"}
+{"ts": "2026-11-29T20:52:49Z", "kind": "task.set", "task": "T-147", "status": "running"}
+{"ts": "2026-11-29T20:52:53Z", "kind": "task.set", "task": "T-148", "status": "running"}
+{"ts": "2026-11-29T21:07:02Z", "kind": "task.verify", "task": "T-149", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-29T21:09:47Z", "kind": "task.verify", "task": "T-148", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-29T21:15:18Z", "kind": "task.verify", "task": "T-147", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-29T21:15:43Z", "kind": "learn", "gaps": [], "task": "T-147", "improve": true}
+{"ts": "2026-11-30T17:31:49Z", "kind": "task.set", "task": "T-152", "status": "running"}
+{"ts": "2026-11-30T17:31:58Z", "kind": "task.set", "task": "T-151", "status": "running"}
+{"ts": "2026-11-30T17:31:59Z", "kind": "task.set", "task": "T-150", "status": "running"}
+{"ts": "2026-11-30T17:54:14Z", "kind": "task.verify", "task": "T-150", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-30T18:02:05Z", "kind": "task.verify", "task": "T-152", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-30T18:02:39Z", "kind": "task.verify", "task": "T-151", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-30T19:43:39Z", "kind": "task.set", "task": "T-153", "status": "running"}
+{"ts": "2026-11-30T20:05:49Z", "kind": "learn", "gaps": ["missing-eval"], "task": "T-153", "improve": true}
+{"ts": "2026-11-30T20:05:49Z", "kind": "learn", "gaps": ["external-dependency"], "task": "T-153", "improve": true}
+{"ts": "2026-11-30T20:05:49Z", "kind": "learn", "gaps": ["bad-verification"], "task": "T-153", "improve": true}
+{"ts": "2026-11-30T20:17:52Z", "kind": "task.set", "task": "T-155", "status": "running"}
+{"ts": "2026-11-30T20:20:28Z", "kind": "task.verify", "task": "T-155", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-30T20:24:39Z", "kind": "task.set", "task": "T-154", "status": "running"}
+{"ts": "2026-11-30T20:27:37Z", "kind": "task.verify", "task": "T-153", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-30T20:44:47Z", "kind": "task.verify", "task": "T-154", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-30T20:49:36Z", "kind": "task.set", "task": "T-157", "status": "running"}
+{"ts": "2026-11-30T20:52:26Z", "kind": "task.set", "task": "T-156", "status": "running"}
+{"ts": "2026-11-30T21:07:02Z", "kind": "task.verify", "task": "T-157", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-11-30T21:07:27Z", "kind": "task.verify", "task": "T-156", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-12-01T11:07:01Z", "kind": "task.set", "task": "T-157", "status": "running"}
+{"ts": "2026-12-01T11:12:00Z", "kind": "task.verify", "task": "T-157", "ok": true, "status": "done", "attempts": 2}
+{"ts": "2026-12-01T11:35:21Z", "kind": "task.set", "task": "T-158", "status": "running"}
+{"ts": "2026-12-01T11:36:30Z", "kind": "task.verify", "task": "T-158", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-12-01T11:38:51Z", "kind": "task.set", "task": "T-160", "status": "running"}
+{"ts": "2026-12-01T11:40:22Z", "kind": "task.set", "task": "T-159", "status": "running"}
+{"ts": "2026-12-01T11:49:21Z", "kind": "task.verify", "task": "T-159", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-12-01T11:54:42Z", "kind": "task.verify", "task": "T-160", "ok": true, "status": "done", "attempts": 1}
+{"ts": "2026-12-01T11:56:14Z", "kind": "task.set", "task": "T-161", "status": "running"}
+{"ts": "2026-12-01T19:24:51Z", "kind": "task.verify", "task": "T-161", "ok": false, "status": "pending", "attempts": 1}
+{"ts": "2026-12-01T19:29:18Z", "kind": "task.set", "task": "T-161", "status": "running"}
+{"ts": "2026-12-01T19:40:19Z", "kind": "task.verify", "task": "T-161", "ok": false, "status": "blocked", "attempts": 2}
+{"ts": "2026-12-01T19:42:21Z", "kind": "learn", "gaps": ["external-dependency"], "task": "T-161", "improve": true}
