@@ -1,0 +1,6 @@
+﻿# validate.py api-e2e
+
+[OK] api-e2e: API-E2E gegen echten Uvicorn mit Fake-FinTS, 3x gruen unter 3 Minuten (T-106) - 2 gesammelt; 3 Laeufe gruen in 79.4s (2 passed, 1 warning in 21.80s)
+
+Ergebnis: bestanden
+

@@ -125,7 +125,7 @@ def test_zweiter_kontext_aktualisiert_ohne_neuladen(
     # Ereignisstrom aufbauen.
     with desktop_page.expect_request(lambda r: list_url in r.url and r.method == "GET"):
         with desktop_page.expect_request(_is_events_request):
-            desktop_page.goto(f"{e2e_server.base_url}/konten/{account_id}", wait_until="load")
+            desktop_page.goto(f"{e2e_server.base_url}/konten/{account_id}?period=all", wait_until="load")
 
     expect(desktop_page.locator('li[data-testid="transaction-row"]').first).to_be_visible()
     markers_before = desktop_page.locator(_CHECKED_MARKER).count()

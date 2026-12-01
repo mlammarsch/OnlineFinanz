@@ -37,9 +37,7 @@ CSV_CP1252 = (
 
 #: Erfundenes eigenes JSON-Format (F-IMP-04); der Assistent prueft nur die
 #: Erkennung, die Vorschau je Zeile folgt mit T-158.
-OWN_JSON = json.dumps(
-    {"format": "finanzuebersicht", "version": 1, "transactions": []}
-).encode("utf-8")
+OWN_JSON = json.dumps({"format": "finanzuebersicht", "version": 1, "transactions": []}).encode("utf-8")
 
 
 def _open_import(page: Page, base_url: str, account_id: int) -> None:
@@ -55,9 +53,7 @@ def _open_import(page: Page, base_url: str, account_id: int) -> None:
 def _upload(page: Page, name: str, content: bytes, mime: str) -> None:
     """Laedt eine Datei in das Datei-Feld des Assistenten (F-IMP-01)."""
 
-    page.get_by_test_id("import-file-input").set_input_files(
-        {"name": name, "mimeType": mime, "buffer": content}
-    )
+    page.get_by_test_id("import-file-input").set_input_files({"name": name, "mimeType": mime, "buffer": content})
 
 
 def test_csv_semikolon_cp1252_erkannt(e2e_server, demo_data, desktop_page: Page) -> None:
@@ -79,9 +75,7 @@ def test_csv_semikolon_cp1252_erkannt(e2e_server, demo_data, desktop_page: Page)
     expect(preview).to_contain_text("Müller GmbH")
 
 
-def test_korrektur_trennzeichen_loest_erneutes_detect_aus(
-    e2e_server, demo_data, desktop_page: Page
-) -> None:
+def test_korrektur_trennzeichen_loest_erneutes_detect_aus(e2e_server, demo_data, desktop_page: Page) -> None:
     """Die Korrektur des Trennzeichens loest ein erneutes detect aus (F-IMP-02)."""
 
     _open_import(desktop_page, e2e_server.base_url, demo_data[0])
@@ -100,8 +94,18 @@ def test_korrektur_trennzeichen_loest_erneutes_detect_aus(
     expect(delimiter).to_have_value(",")
 
 
-def test_eigenes_json_springt_zur_vorschau(e2e_server, demo_data, desktop_page: Page) -> None:
-    """Eigenes JSON-Format ueberspringt die Zuordnung und springt zur Vorschau (F-IMP-04)."""
+def test_eigenes_json_springt_zur_vorschau(
+    e2e_server, demo_data, desktop_page: Page, allow_unprocessable_console
+) -> None:
+    """Eigenes JSON-Format ueberspringt die Zuordnung und springt zur Vorschau (F-IMP-04).
+
+    Die Beispieldatei traegt keine Buchungen. Der Wechsel in die Vorschau loest
+    daher ``POST /api/import/preview`` aus; je nach Serverzustand liefert das die
+    leere Vorschau (200) oder einen vom UI als Klartext behandelten Fehler (422).
+    Beide Faelle zeigen die Vorschau-Stufe und stuerzen nicht ab (der erwartete
+    422-Konsoleneintrag ist ueber ``allow_unprocessable_console`` frei,
+    Improve-Eintrag T-161).
+    """
 
     _open_import(desktop_page, e2e_server.base_url, demo_data[0])
     _upload(desktop_page, "export.json", OWN_JSON, "application/json")

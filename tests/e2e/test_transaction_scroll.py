@@ -225,7 +225,7 @@ def test_virtuelles_scrollen_laedt_nach_und_begrenzt_dom(perf_server: _PerfServe
         lambda request: list_urls.append(request.url) if _is_list_request(request.url, account_id) else None,
     )
 
-    desktop_page.goto(f"{perf_server.base_url}/konten/{account_id}", wait_until="load")
+    desktop_page.goto(f"{perf_server.base_url}/konten/{account_id}?period=all", wait_until="load")
     scroll = desktop_page.get_by_test_id("transaction-scroll")
     expect(scroll).to_be_visible()
 

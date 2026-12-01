@@ -11,6 +11,7 @@ Kennzeichen/Notiz/Abstimmung F-ABS-01..06, Suche F-SUC-01..07, Export
 F-EXP-01..07, Gleichzeitigkeit F-CON-01..06, Performance N-PERF-01) und M5
 (Design F-DES-01..11, Grundlayout F-UI-01..07, Buchungsliste F-BUC-01..06,
 Auftraege F-AUF-01..03/05, Detail F-DET-01, Mobil/Touch F-MOB-01..06/09/12/15)
+sowie M6 (Auswahl F-SEL-01..03, Auswahl-Detailbereich F-DET-02)
 in mindestens einer echten Testdatei namentlich genannt werden.
 
 M5 ist ein Frontend-Milestone: seine Abnahme-IDs werden in den Vitest-Tests
@@ -174,6 +175,14 @@ REQUIRED_IDS = (
     "F-MOB-09",
     "F-MOB-12",
     "F-MOB-15",
+    # M6: Auswahl (F-SEL-01..03) und Auswahl-Detailbereich (F-DET-02). Die
+    # uebrigen M6-Abnahme-IDs (F-ABS-02..05, F-SUC-01..07, F-SYN-01/02/04/05/08/10,
+    # F-IMP-01..07, F-EXP-01..05, F-CON-02..04) sind oben bereits als M2..M5-IDs
+    # gelistet; F-SEL-01..03 und F-DET-02 kommen mit M6 neu hinzu.
+    "F-SEL-01",
+    "F-SEL-02",
+    "F-SEL-03",
+    "F-DET-02",
 )
 
 

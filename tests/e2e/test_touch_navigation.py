@@ -27,10 +27,16 @@ pytestmark = pytest.mark.e2e
 _EDGE_ZONE_MAX = 24
 
 
-def _open_account(page: Page, base_url: str, account_id: int) -> None:
-    """Oeffnet die Buchungsliste eines Kontos und wartet auf den Kopf (F-BUC-01)."""
+def _account_url(account_id: int) -> re.Pattern[str]:
+    """Erwartete Kontoroute; der Zeitraum-Parameter ist zulaessig (F-SUC-04)."""
 
-    page.goto(f"{base_url}/konten/{account_id}", wait_until="load")
+    return re.compile(rf"/konten/{account_id}(\?.*)?$")
+
+
+def _open_account(page: Page, base_url: str, account_id: int) -> None:
+    """Oeffnet die Buchungsliste eines Kontos (Demo 2024 -> ``?period=all``, F-SUC-04)."""
+
+    page.goto(f"{base_url}/konten/{account_id}?period=all", wait_until="load")
     expect(page.get_by_test_id("transactions-head")).to_be_visible()
 
 
@@ -82,7 +88,7 @@ def test_stapel_schritte_sind_eigene_verlaufseintraege_f_mob_05(
 
     # Die Zurueck-Taste des Browsers popt genau einen Schritt (Details -> Buchungen).
     mobile_page.go_back()
-    expect(mobile_page).to_have_url(re.compile(rf"/konten/{account_id}$"))
+    expect(mobile_page).to_have_url(_account_url(account_id))
 
     # Danach der vorige Schritt (Buchungen -> Konten).
     mobile_page.go_back()
@@ -100,7 +106,7 @@ def test_zurueck_schaltflaeche_oben_links_f_mob_05(e2e_server, mobile_page: Page
     back = mobile_page.get_by_test_id("stack-back")
     expect(back).to_be_visible()
     back.click()
-    expect(mobile_page).to_have_url(re.compile(rf"/konten/{account_id}$"))
+    expect(mobile_page).to_have_url(_account_url(account_id))
 
 
 def test_stapel_slide_richtung_f_mob_05(e2e_server, mobile_page: Page, demo_data: list[int]) -> None:
@@ -119,7 +125,7 @@ def test_stapel_slide_richtung_f_mob_05(e2e_server, mobile_page: Page, demo_data
 
     # Zurueck-Schaltflaeche popt den Schritt (Zurueck ist ein Verlaufseintrag).
     mobile_page.get_by_test_id("stack-back").click()
-    expect(mobile_page).to_have_url(re.compile(rf"/konten/{account_id}$"))
+    expect(mobile_page).to_have_url(_account_url(account_id))
 
 
 def test_randwisch_vom_linken_rand_f_mob_05(e2e_server, mobile_page: Page, demo_data: list[int]) -> None:
@@ -132,7 +138,7 @@ def test_randwisch_vom_linken_rand_f_mob_05(e2e_server, mobile_page: Page, demo_
 
     # Start innerhalb der Startzone, Ziel weit rechts -> Zurueck.
     _edge_swipe(mobile_page, start_x=8, end_x=220)
-    expect(mobile_page).to_have_url(re.compile(rf"/konten/{account_id}$"))
+    expect(mobile_page).to_have_url(_account_url(account_id))
 
 
 def test_randwisch_ausserhalb_der_zone_loest_nicht_aus_f_mob_05(

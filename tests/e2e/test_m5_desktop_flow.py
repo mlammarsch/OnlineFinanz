@@ -131,7 +131,7 @@ def _rows(page: Page) -> Locator:
 def _open_account(page: Page, base_url: str, account_id: int) -> None:
     """Oeffnet die Buchungsliste eines Kontos und wartet auf den Kopf (F-BUC-01)."""
 
-    page.goto(f"{base_url}/konten/{account_id}", wait_until="load")
+    page.goto(f"{base_url}/konten/{account_id}?period=all", wait_until="load")
     expect(page.get_by_test_id("transactions-head")).to_be_visible()
 
 
@@ -251,6 +251,13 @@ def test_fachablauf_desktop_vom_leeren_bestand(e2e_server, desktop_page: Page, b
     with httpx.Client(base_url=base_url, timeout=30.0) as client:
         assert client.get(f"/api/transactions/{transaction_id}").json()["note"] == draft
 
+    # Zurueck zur Buchungsliste ueber den Verlauf (SPA, kein Neuladen). Die
+    # Detailroute uebernimmt den Zeitraum der Liste nicht; der 2024er
+    # Demo-Bestand waere im Standardzeitraum unsichtbar (F-SUC-04), der
+    # Verlaufseintrag traegt aber sein `?period=all`.
+    desktop_page.go_back()
+    expect(desktop_page.get_by_test_id("pending-section")).to_be_visible()
+
     # 7) Ein zweiter Browserkontext oeffnet dieselbe Liste; die Aenderung aus
     #    diesem Kontext muss ihn ueber den Ereignisstrom erreichen (F-UI-07).
     context_b: BrowserContext = browser.new_context(viewport=THREE_COLUMN_VIEWPORT)
@@ -298,7 +305,7 @@ def test_fachablauf_desktop_vom_leeren_bestand(e2e_server, desktop_page: Page, b
     assert len(events_here) == 1, f"Genau eine Ereignisverbindung erwartet: {events_here}"
 
     # 8) Gruppenansicht mit Kontokennzeichnung je Zeile (F-BUC-05).
-    desktop_page.goto(f"{base_url}/gruppen/{group_id}", wait_until="load")
+    desktop_page.goto(f"{base_url}/gruppen/{group_id}?period=all", wait_until="load")
     group_head = desktop_page.get_by_test_id("transactions-head")
     expect(group_head).to_contain_text(GRUPPE)
     account_tag = desktop_page.get_by_test_id("transaction-row").first.get_by_test_id("row-account")

@@ -222,7 +222,11 @@ def test_notiz_konflikt_meinen_stand_uebernehmen_f_con_02(
     try:
         note_b = page_b.get_by_label("Notiz", exact=True)
         note_b.fill(other)
-        page_b.get_by_role("button", name="Notiz speichern").click()
+        with page_b.expect_response(
+            lambda response: response.request.method == "PUT" and response.url.endswith("/note")
+        ) as saved_b:
+            page_b.get_by_role("button", name="Notiz speichern").click()
+        assert saved_b.value.ok, saved_b.value.text()
         expect(page_b.get_by_text("ungespeichert")).to_have_count(0)
 
         with httpx.Client(base_url=base, timeout=30.0) as client:
@@ -238,7 +242,11 @@ def test_notiz_konflikt_meinen_stand_uebernehmen_f_con_02(
         expect(dialog.get_by_text(other, exact=True)).to_be_visible()
 
         # "Meinen Stand uebernehmen": erneut mit der aktuellen Version senden.
-        page_a.get_by_role("button", name="Meinen Stand uebernehmen").click()
+        with page_a.expect_response(
+            lambda response: response.request.method == "PUT" and response.url.endswith("/note")
+        ) as saved_a:
+            page_a.get_by_role("button", name="Meinen Stand uebernehmen").click()
+        assert saved_a.value.ok, saved_a.value.text()
         expect(note_a).to_have_value(mine)
 
         with httpx.Client(base_url=base, timeout=30.0) as client:
@@ -271,7 +279,11 @@ def test_notiz_konflikt_aktuellen_stand_behalten_f_con_02(
     try:
         note_b = page_b.get_by_label("Notiz", exact=True)
         note_b.fill(other)
-        page_b.get_by_role("button", name="Notiz speichern").click()
+        with page_b.expect_response(
+            lambda response: response.request.method == "PUT" and response.url.endswith("/note")
+        ) as saved_b:
+            page_b.get_by_role("button", name="Notiz speichern").click()
+        assert saved_b.value.ok, saved_b.value.text()
         expect(page_b.get_by_text("ungespeichert")).to_have_count(0)
 
         page_a.get_by_role("button", name="Notiz speichern").click()

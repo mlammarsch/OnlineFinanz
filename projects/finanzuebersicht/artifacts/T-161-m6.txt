@@ -1,0 +1,26 @@
+﻿# validate.py m6
+
+[OK] m0: Pflichtdateien - 18 Dateien vorhanden
+[OK] m0: Skill-Frontmatter - gueltig (description 458 Zeichen)
+[OK] m0: AGENTS.md Pflichtabschnitte - alle Pflichtabschnitte vorhanden
+[OK] m0: settings.json Rechte - Allow- und Deny-Regeln vollstaendig
+[OK] m0: plan.md Milestones - plan.md enthaelt M0 bis M10
+[OK] m0: Git-Repo - Git-Repo vorhanden, .gitignore vollstaendig
+[OK] m0: hx.py status - hx.py status Exit 0
+[OK] m1: lint (ruff) - All checks passed!; 266 files already formatted; alle type: ignore begruendet
+[OK] m1: types (mypy) - Success: no issues found in 105 source files
+[OK] m1: unit (pytest) - 1693 gesammelt; gruen (4 parallele Gruppen)
+[OK] m1: smoke (pytest) - 1 passed, 17 deselected, 1 warning in 0.47s
+[OK] m2: Roundtrip Datei-Import/-Export (JSON v1+Mehrkonto, CSV-Vorlage, Schema-Versionen; 0 neue bei Re-Import) - ROUNDTRIP_OK fixture=5 mehrkonto_reimport=5 mehrkonto_frisch=5 csv=2 schema=1
+[OK] m3: FinTS Read-only-Guard (keine schreibenden Operationen) - FINTS_READONLY_OK dateien=105 verbotene_namen=14
+[OK] m3: integration (pytest, mind. 1 gesammelter Test) - 17 gesammelt; 17 passed, 1 deselected, 1 warning in 2.36s
+[OK] m4: Roundtrip Datei-Import/-Export (JSON v1+Mehrkonto, CSV-Vorlage, Schema-Versionen; 0 neue bei Re-Import) - ROUNDTRIP_OK fixture=5 mehrkonto_reimport=5 mehrkonto_frisch=5 csv=2 schema=1
+[OK] m4: Performance 100.000 Buchungen (N-PERF-01, F-BUC-06) - suche_1_begriff median=471.0ms max=489.8ms; suche_2_begriffe median=435.3ms max=446.6ms; suche_betrag median=56.0ms max=67.3ms; liste_seite_1 median=11.9ms max=15.0ms; liste_seite_50 median=8.0ms max=12.5ms; gruppe_seite_1 median=468.7ms max=474.5ms; http_suche_1_begriff median=458.0ms max=484.3ms; http_liste_seite_1 median=16.7ms max=17.6ms
+[OK] m4: Nebenlaeufigkeit Datei-SQLite, 3x gruen (F-CON-01..05, N-DB-04) - 3 Laeufe gruen (11 passed, 1 warning in 7.02s)
+[OK] m4: API-E2E gegen echten Uvicorn mit Fake-FinTS, 3x gruen unter 3 Minuten (T-106) - 2 gesammelt; 3 Laeufe gruen in 81.4s (2 passed, 1 warning in 22.45s)
+[OK] m5: Frontend lint/typecheck/test/build (Vite, React, TS, Tailwind v4, Vitest, T-116) - node_modules vorhanden, npm ci uebersprungen; lint, typecheck, test, build bestanden
+[OK] m5: Browser-E2E pytest-playwright/Chromium, Desktop und Mobil (D7, F-UI-01, F-MOB-15, T-122) - 71 gesammelt; Desktop und Mobil gruen (1 Warmlauf + 5 parallele Gruppen)
+[OK] m6: Browser-E2E M6 unter tests/e2e/m6 (D7, T-142) - 76 gesammelt; M6 gruen (1 Warmlauf + 5 parallele Gruppen)
+
+Ergebnis: bestanden
+
