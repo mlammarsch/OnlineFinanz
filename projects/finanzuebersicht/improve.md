@@ -126,3 +126,4 @@
 - [ ] Vertragstest/Guard ergaenzen, dass das Frontend den TAN-Zustand nur aus dem per GET geladenen deutschen Jobstatus ableitet, nie aus der sync.status-Nutzlast.
 - [ ] Testfixture-Dateien im DoD nennen oder ein App-Freigabe-Skript mit gueltiger IBAN bereits mit T-142 vorsehen (wie der T-151-Befund).
 - [ ] Builder je Welle in eigenen Worktrees starten und/oder validate.py frontend auf die eigenen Dateien begrenzen; task-done darf nicht an einem fremden Zwischenstand haengen.
+- [ ] T-161 (offen, Umgebung): Der perf-Block liegt am 500-ms-Budget (T-103-Basis ~250 ms, aktuell ~450-480 ms bei gleichem Code/Indizes). Auf einem dauerhaft langsameren Rechner wird die M6-Abnahme dadurch rot, ohne echten Performance-Befund. Kandidat: die Abnahme auf einem Referenzrechner/-zustand fahren oder N-PERF-01 um eine dokumentierte Toleranz/Referenzmessung ergaenzen (Entscheidung des Owners, Budget nicht eigenmaechtig aendern).
