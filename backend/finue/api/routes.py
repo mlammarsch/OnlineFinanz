@@ -23,6 +23,7 @@ from fastapi import APIRouter
 from finue.api import (
     accounts,
     bank_accesses,
+    bank_errors,
     banks,
     dev,
     duplicates,
@@ -70,6 +71,8 @@ def build_protected_router() -> APIRouter:
     # Banken-Stammdaten und Icon-Upload/-Auslieferung (T-090, F-KTO-10/11).
     protected.include_router(banks.router)
     protected.include_router(icons.router)
+    # Pflegbares Bankfehler-Mapping mit Standard-Reset (T-164, F-SYN-05/06/09).
+    protected.include_router(bank_errors.router)
     # Buchungssuche mit Filtern (T-092, F-SUC-01..07, F-ABS-04/05).
     protected.include_router(search.router)
     # Export als JSON, Markdown oder CSV ohne Datenänderung (T-097/T-098, F-EXP-01..06).

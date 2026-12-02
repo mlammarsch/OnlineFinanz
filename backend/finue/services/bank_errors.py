@@ -37,11 +37,14 @@ from sqlalchemy.orm.exc import StaleDataError
 from finue.log_filter import mask_text
 from finue.models.bank_error import BankErrorMapping
 from finue.services.bank_error_defaults import (
+    DEFAULT_BANK_ERRORS,
+    DefaultBankError,
     reset_to_defaults as reset_to_defaults,
     seed_defaults as seed_defaults,
 )
 
 __all__ = [
+    "BankErrorNotDefault",
     "BankErrorScopeConflict",
     "BankErrorVersionConflict",
     "ErrorSource",
@@ -49,7 +52,9 @@ __all__ = [
     "create_error",
     "delete_error",
     "get_error",
+    "is_default_modified",
     "list_errors",
+    "reset_error",
     "reset_to_defaults",
     "resolve_error",
     "seed_defaults",
@@ -57,6 +62,10 @@ __all__ = [
 ]
 
 ErrorSource = Literal["eigen", "default", "unbekannt"]
+
+#: Mitgelieferte Standards je Code fuer :func:`is_default_modified` und
+#: :func:`reset_error` (die Codes des Seeds sind eindeutig, T-066).
+_DEFAULTS_BY_CODE: Final[dict[str, DefaultBankError]] = {entry.code: entry for entry in DEFAULT_BANK_ERRORS}
 
 _CODE_MAX_LENGTH: Final[int] = 20
 _BLZ_MAX_LENGTH: Final[int] = 8
@@ -94,14 +103,28 @@ class BankErrorScopeConflict(ValueError):
 
     Die Datenbank-Unique allein reicht wegen mehrfach erlaubter ``NULL``-
     Werte nicht aus (T-063-Hinweis); der Service meldet den Konflikt mit
-    diesem Fehler.
+    diesem Fehler. ``existing`` traegt den belegenden Eintrag, damit die API
+    ihn als 409-``current`` ausliefern kann.
     """
 
-    def __init__(self, code: str, blz: str | None) -> None:
+    def __init__(self, code: str, blz: str | None, existing: BankErrorMapping | None = None) -> None:
         self.code = code
         self.blz = blz
+        self.existing = existing
         scope = f"Code {code}" + (f" und BLZ {blz}" if blz else " ohne BLZ")
         super().__init__(f"Bankfehler-Mapping fuer {scope} existiert bereits.")
+
+
+class BankErrorNotDefault(ValueError):
+    """Ein eigener Eintrag ist kein Standard und nicht zuruecksetzbar (F-SYN-09).
+
+    Standardeintraege lassen sich auf den mitgelieferten Stand zuruecksetzen,
+    eigene Eintraege werden stattdessen bearbeitet oder geloescht.
+    """
+
+    def __init__(self, error_id: int) -> None:
+        self.error_id = error_id
+        super().__init__("Standardeintraege lassen sich nur zuruecksetzen.")
 
 
 class BankErrorVersionConflict(RuntimeError):
@@ -208,8 +231,9 @@ def create_error(
     checked_recommendation = _checked_text(recommendation, "recommendation")
     checked_retryable = _checked_retryable(retryable)
 
-    if _find_scope(session, checked_code, checked_blz) is not None:
-        raise BankErrorScopeConflict(checked_code, checked_blz)
+    existing = _find_scope(session, checked_code, checked_blz)
+    if existing is not None:
+        raise BankErrorScopeConflict(checked_code, checked_blz, existing=existing)
 
     entry = BankErrorMapping(
         code=checked_code,
@@ -230,19 +254,33 @@ def get_error(session: Session, error_id: int) -> BankErrorMapping | None:
     return session.get(BankErrorMapping, _checked_id(error_id))
 
 
-def list_errors(session: Session, *, code: str | None = None) -> list[BankErrorMapping]:
+def list_errors(
+    session: Session,
+    *,
+    code: str | None = None,
+    blz: object = _UNSET,
+) -> list[BankErrorMapping]:
     """Listet Eintraege stabil nach Code, BLZ und ID (F-SYN-09).
 
     Args:
         session: SQLAlchemy-Session.
         code: Optionaler Filter auf genau diesen Code.
+        blz: Optionaler Filter auf die BLZ. Ein nicht uebergebener Wert
+            (Sentinel) filtert nicht; ein leerer Text filtert auf die
+            allgemeinen Eintraege ohne BLZ, ein Wert auf genau diese BLZ.
 
     Raises:
-        ValueError: Wenn ``code`` uebergeben, aber leer oder ungueltig ist.
+        ValueError: Wenn ``code`` oder ``blz`` uebergeben, aber ungueltig sind.
     """
     stmt = select(BankErrorMapping)
     if code is not None:
         stmt = stmt.where(BankErrorMapping.code == _checked_code(code))
+    if blz is not _UNSET:
+        checked_blz = _normalized_blz(blz)
+        if checked_blz is None:
+            stmt = stmt.where(BankErrorMapping.blz.is_(None))
+        else:
+            stmt = stmt.where(BankErrorMapping.blz == checked_blz)
     stmt = stmt.order_by(
         BankErrorMapping.code,
         BankErrorMapping.blz,
@@ -288,8 +326,9 @@ def update_error(
     new_code = entry.code if code is None else _checked_code(code)
     new_blz = entry.blz if blz is _UNSET else _normalized_blz(blz)
     if new_code != entry.code or new_blz != entry.blz:
-        if _find_scope(session, new_code, new_blz, exclude_id=entry.id) is not None:
-            raise BankErrorScopeConflict(new_code, new_blz)
+        existing = _find_scope(session, new_code, new_blz, exclude_id=entry.id)
+        if existing is not None:
+            raise BankErrorScopeConflict(new_code, new_blz, existing=existing)
 
     entry.code = new_code
     entry.blz = new_blz
@@ -313,10 +352,14 @@ def update_error(
 
 
 def delete_error(session: Session, error_id: int, expected_version: int) -> None:
-    """Loescht einen Eintrag mit Versionspruefung und committet (F-CON-02).
+    """Loescht einen eigenen Eintrag mit Versionspruefung und committet (F-CON-02).
+
+    Standardeintraege lassen sich nicht loeschen; dafuer gibt es
+    :func:`reset_error` (F-SYN-09).
 
     Raises:
         LookupError: Wenn der Eintrag nicht existiert.
+        BankErrorNotDefault: Wenn der Eintrag ein Standard ist.
         BankErrorVersionConflict: Wenn ``expected_version`` veraltet ist.
     """
     checked_id = _checked_id(error_id)
@@ -324,6 +367,8 @@ def delete_error(session: Session, error_id: int, expected_version: int) -> None
     entry = session.get(BankErrorMapping, checked_id)
     if entry is None:
         raise LookupError(f"Bankfehler-Eintrag {checked_id} nicht gefunden.")
+    if entry.is_default:
+        raise BankErrorNotDefault(checked_id)
     _ensure_version(entry, checked_version)
 
     session.delete(entry)
@@ -334,6 +379,57 @@ def delete_error(session: Session, error_id: int, expected_version: int) -> None
         current = session.get(BankErrorMapping, checked_id)
         current_version = current.version if current is not None else -1
         raise BankErrorVersionConflict(checked_id, checked_version, current_version) from exc
+
+
+def is_default_modified(entry: BankErrorMapping) -> bool:
+    """Meldet, ob ein Standardeintrag vom mitgelieferten Stand abweicht (F-SYN-09).
+
+    Eigene Eintraege sind nie "veraendert" (sie haben keinen mitgelieferten
+    Standard, den ein Reset wiederherstellt). Ein Standard ohne passenden
+    Seed-Eintrag gilt als veraendert, weil er nicht zuruecksetzbar waere.
+    """
+    if not entry.is_default:
+        return False
+    shipped = _DEFAULTS_BY_CODE.get(entry.code)
+    if shipped is None:
+        return True
+    return (
+        entry.message != shipped.message
+        or entry.recommendation != shipped.recommendation
+        or entry.retryable != shipped.retryable
+    )
+
+
+def reset_error(session: Session, error_id: int) -> BankErrorMapping:
+    """Setzt genau einen Standardeintrag auf den mitgelieferten Stand zurueck.
+
+    Stellt Klartext, Handlungsempfehlung und Wiederholbarkeit aus
+    :mod:`finue.services.bank_error_defaults` wieder her und committet (die
+    Version erhoeht dabei). Nur Standardeintraege sind zuruecksetzbar; eigene
+    Eintraege haben Vorrang und bleiben unangetastet (F-SYN-09).
+
+    Raises:
+        LookupError: Wenn der Eintrag nicht existiert.
+        BankErrorNotDefault: Wenn der Eintrag ein eigener Eintrag ist.
+        ValueError: Wenn fuer den Code kein mitgelieferter Standard vorliegt.
+    """
+    checked_id = _checked_id(error_id)
+    entry = session.get(BankErrorMapping, checked_id)
+    if entry is None:
+        raise LookupError(f"Bankfehler-Eintrag {checked_id} nicht gefunden.")
+    if not entry.is_default:
+        raise BankErrorNotDefault(checked_id)
+
+    shipped = _DEFAULTS_BY_CODE.get(entry.code)
+    if shipped is None:
+        raise ValueError("Fuer diesen Code liegt kein mitgelieferter Standard vor.")
+
+    entry.message = shipped.message
+    entry.recommendation = shipped.recommendation
+    entry.retryable = shipped.retryable
+    session.commit()
+    session.refresh(entry)
+    return entry
 
 
 def _find_scope(

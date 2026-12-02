@@ -366,6 +366,52 @@ Die Fachlogik liegt in `backend/finue/services/bank_access.py`; der Router
   Benutzerkennung und Dialogdaten erscheinen nie** in der Antwort
   (N-SEC-01..03); der Leckagetest der Liste sichert das.
 
+## Bankfehler-Mapping (F-SYN-05/06/09)
+
+Die Fachlogik liegt in `backend/finue/services/bank_errors.py` (CRUD, Vorrang,
+Standard-Reset); der Router `backend/finue/api/bank_errors.py` uebersetzt nur
+HTTP und bringt `prefix="/api"` sowie `require_user` selbst mit.
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/api/bank-errors` | Mapping auflisten, Filter `code` und `blz`, paginiert (F-SYN-09) |
+| POST | `/api/bank-errors` | eigenen Eintrag anlegen; Scope-Konflikt 409 (F-SYN-09) |
+| PATCH | `/api/bank-errors/{id}` | Eintrag pflegen mit Versionspruefung (F-SYN-09, F-CON-02) |
+| DELETE | `/api/bank-errors/{id}?version=n` | eigenen Eintrag loeschen; Standard -> 422 (F-SYN-09) |
+| POST | `/api/bank-errors/{id}/reset` | Standard auf den mitgelieferten Stand zuruecksetzen (F-SYN-09) |
+
+Ein Eintrag traegt Code, optionale BLZ, Klartext (`message`),
+Handlungsempfehlung (`recommendation`), `retryable` (F-SYN-06),
+`is_default` (mitgelieferter Standard), `modified` (Standard weicht vom
+mitgelieferten Stand ab, dann stellt `reset` ihn wieder her) und `version`:
+
+```json
+{ "id": 2, "code": "9800", "blz": null, "message": "Dialog abgebrochen.",
+  "recommendation": "Automatisch erneut versuchen ...", "retryable": true,
+  "is_default": true, "modified": false, "version": 1 }
+```
+
+- **BLZ-Bindung**: `blz = null` gilt bankuebergreifend; ein gesetzter Wert nur
+  fuer diese Bankleitzahl. `GET ?blz=<wert>` filtert genau; `GET ?blz=` (leer)
+  selektiert die allgemeinen Eintraege. `GET ?code=<wert>` filtert den Code.
+- **Vorrang** (F-SYN-09, `resolve_error`): eigener BLZ-Eintrag, eigener
+  allgemeiner Eintrag, Standard-BLZ-Eintrag, allgemeiner Standard, sonst der
+  Originaltext der Bank (F-SYN-05). Eigene Eintraege haben also Vorrang vor
+  Standardeintraegen; BLZ-spezifische vor allgemeinen.
+- **Versionspruefung**: `PATCH` und `DELETE` senden `version`; passt sie nicht,
+  antwortet der Server 409 mit `current` (F-CON-02).
+- **Scope-Konflikt**: `POST`/`PATCH` auf ein bereits belegtes `(code, blz)`
+  liefert 409 mit deutschem Klartext und dem belegenden Eintrag als `current`.
+- **Loeschen**: nur eigene Eintraege; ein Standardeintrag liefert 422
+  `domain_error` mit "Standardeintraege lassen sich nur zuruecksetzen.".
+- **Zuruecksetzen**: `POST .../reset` gilt nur fuer Standardeintraege
+  (eigene -> 422) und stellt Klartext, Handlungsempfehlung und `retryable` aus
+  `backend/finue/services/bank_error_defaults.py` wieder her (Setz-Semantik,
+  Version erhoeht).
+- **Keine Geheimnisse**: alle Felder des Mappings sind geheimnisfrei
+  (N-SEC-01..03); die API gibt weder PIN, TAN noch Zugangsdaten aus. Ereignis:
+  `bank_error.changed` mit **nur** der ID `bank_error` (F-CON-04).
+
 ## Buchungsliste (F-BUC-01..06)
 
 Die Fachlogik liegt in `backend/finue/services/transaction_list.py` (MCP nutzt
@@ -1126,7 +1172,9 @@ meldet `sync.status` (IDs `job_id`, `bank_access_id`,
 `laeuft`. Damit kann jede Sitzung den Job ueber `GET /api/sync/jobs/{job_id}`
 laden (F-SYN-04).
 Die Ereignisse tragen den Challenge-Text nicht; die UI holt ihn ueber
-`GET /api/sync/jobs/{job_id}`.
+`GET /api/sync/jobs/{job_id}`. Das Bankfehler-Mapping (T-164) meldet
+`bank_error.changed` mit der ID `bank_error` bei Anlegen, Aendern, Loeschen und
+Zuruecksetzen (F-SYN-09).
 
 ### Endpunkt `/api/events` (F-CON-04, T-101)
 

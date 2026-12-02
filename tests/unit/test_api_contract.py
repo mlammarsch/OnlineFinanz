@@ -163,6 +163,28 @@ CONTRACT: dict[str, RouteContract] = {
         kind="anlegen",
         reason="Gewaehlte FinTS-Konten anlegen (source fints), ohne dieselbe IBAN doppelt zu fuehren (F-KTO-05a)",
     ),
+    "/api/bank-errors": RouteContract(
+        frozenset({"GET", "POST"}),
+        kind="anlegen",
+        reason=(
+            "Fehler-Mapping auflisten (Filter code/blz, is_default, modified); eigenen Eintrag anlegen, "
+            "Scope-Konflikt 409 (F-SYN-05/09)"
+        ),
+        is_list=True,
+    ),
+    "/api/bank-errors/{error_id}": RouteContract(
+        frozenset({"PATCH", "DELETE"}),
+        kind="version",
+        reason=(
+            "Fehler-Mapping-Eintrag pflegen/loeschen mit Versionspruefung; Standardeintraege nur "
+            "zuruecksetzen (F-SYN-09, F-CON-02)"
+        ),
+    ),
+    "/api/bank-errors/{error_id}/reset": RouteContract(
+        frozenset({"POST"}),
+        kind="setzen",
+        reason="Standardeintrag auf den mitgelieferten Stand zuruecksetzen, Setz-Semantik (F-SYN-09)",
+    ),
     "/api/search": RouteContract(
         frozenset({"GET"}),
         kind="lesen",
