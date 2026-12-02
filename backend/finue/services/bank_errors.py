@@ -44,6 +44,7 @@ from finue.services.bank_error_defaults import (
 )
 
 __all__ = [
+    "BankErrorDefaultScopeLocked",
     "BankErrorNotDefault",
     "BankErrorScopeConflict",
     "BankErrorVersionConflict",
@@ -125,6 +126,19 @@ class BankErrorNotDefault(ValueError):
     def __init__(self, error_id: int) -> None:
         self.error_id = error_id
         super().__init__("Standardeintraege lassen sich nur zuruecksetzen.")
+
+
+class BankErrorDefaultScopeLocked(ValueError):
+    """Code und BLZ eines Standardeintrags sind fest (F-SYN-09).
+
+    Der Standard bleibt so zur einem Scope und damit zuruecksetzbar; Klartext,
+    Handlungsempfehlung und Wiederholbarkeit bleiben editierbar. Ein eigener
+    Eintrag mit gewuenschtem Scope wird statt einer Standardaenderung angelegt.
+    """
+
+    def __init__(self, error_id: int) -> None:
+        self.error_id = error_id
+        super().__init__("Bei Standardeintraegen lassen sich Code und BLZ nicht aendern.")
 
 
 class BankErrorVersionConflict(RuntimeError):
@@ -305,13 +319,16 @@ def update_error(
     Nicht uebergebene Felder bleiben unveraendert. Bei ``blz`` setzt ein
     explizites ``None`` den Wert auf NULL; ein Sentinel unterscheidet das von
     "nicht uebergeben". ``is_default`` ist nicht aenderbar, damit der Reset
-    Standard- und eigene Eintraege zuverlaessig trennt.
+    Standard- und eigene Eintraege zuverlaessig trennt. Bei einem Standard sind
+    zusaetzlich ``code`` und ``blz`` gesperrt (F-SYN-09).
 
     Raises:
         LookupError: Wenn der Eintrag nicht existiert.
         BankErrorVersionConflict: Wenn ``expected_version`` nicht dem
             gespeicherten Stand entspricht (auch bei einem Wettlauf zwischen
             Pruefung und Commit).
+        BankErrorDefaultScopeLocked: Wenn bei einem Standard ``code`` oder
+            ``blz`` geaendert werden sollen.
         BankErrorScopeConflict: Wenn ``code``/``blz`` auf einen bereits
             belegten Scope zeigen.
         ValueError: Bei leeren oder ungueltigen Werten.
@@ -325,6 +342,10 @@ def update_error(
 
     new_code = entry.code if code is None else _checked_code(code)
     new_blz = entry.blz if blz is _UNSET else _normalized_blz(blz)
+    if entry.is_default and (new_code != entry.code or new_blz != entry.blz):
+        # Standardzeilen bleiben an ihren Scope gebunden, damit der Reset den
+        # mitgelieferten Eintrag zuverlaessig wiederherstellt (F-SYN-09).
+        raise BankErrorDefaultScopeLocked(entry.id)
     if new_code != entry.code or new_blz != entry.blz:
         existing = _find_scope(session, new_code, new_blz, exclude_id=entry.id)
         if existing is not None:

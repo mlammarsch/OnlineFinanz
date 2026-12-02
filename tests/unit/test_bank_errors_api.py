@@ -81,12 +81,35 @@ def _entry_id(client: TestClient, code: str) -> int:
 # --------------------------------------------------------------- CRUD und Liste
 
 
-def test_liste_startet_leer(client: TestClient) -> None:
-    """F-SYN-09: ohne Seed listet die Route nichts, ohne 404."""
+def test_startup_seed_liefert_defaults(client: TestClient) -> None:
+    """F-SYN-09: der App-Start seedet die Standardeintraege, ohne 404."""
 
     response = client.get("/api/bank-errors")
     assert response.status_code == 200
-    assert response.json() == {"items": [], "next_cursor": None}
+    items = response.json()["items"]
+    codes = {item["code"] for item in items}
+    assert {"9800", "9010", "3938"} <= codes
+    assert all(item["is_default"] is True for item in items)
+
+
+def test_startup_seed_ist_idempotent_ueber_create_app(tmp_path: Path) -> None:
+    """F-SYN-09: zwei App-Starts auf derselben DB erzeugen keine Duplikate."""
+
+    from finue.config import Settings
+    from finue.main import create_app
+
+    settings = Settings(database_url=f"sqlite:///{(tmp_path / 'startup.db').as_posix()}", data_dir=tmp_path)
+
+    with TestClient(create_app(settings)) as first:
+        items = first.get("/api/bank-errors", params={"limit": 200}).json()["items"]
+    assert {"9800", "9010"} <= {item["code"] for item in items}
+    assert len({(item["code"], item["blz"]) for item in items}) == len(items)
+
+    with TestClient(create_app(settings)) as second:
+        again = second.get("/api/bank-errors", params={"limit": 200}).json()["items"]
+
+    assert len(again) == len(items)
+    assert len({(item["code"], item["blz"]) for item in again}) == len(again)
 
 
 def test_anlegen_auflisten_und_filter(client: TestClient) -> None:
@@ -144,6 +167,41 @@ def test_patch_mit_versionspruefung(client: TestClient) -> None:
     assert conflict.json()["code"] == "conflict"
     assert conflict.json()["current"]["version"] == 2
     assert conflict.json()["current"]["message"] == "Neuer Klartext"
+
+
+def test_patch_standard_code_und_blz_gesperrt(client: TestClient) -> None:
+    """F-SYN-09: bei Standardeintraegen sind code/blz gesperrt, damit Reset wirkt."""
+
+    error_id = _entry_id(client, "9800")
+
+    other_blz = client.patch(f"/api/bank-errors/{error_id}", json={"version": 1, "blz": "10010010"})
+    assert other_blz.status_code == 422
+    assert other_blz.json()["code"] == "domain_error"
+    assert "Code und BLZ" in other_blz.json()["message"]
+
+    other_code = client.patch(f"/api/bank-errors/{error_id}", json={"version": 1, "code": "9801"})
+    assert other_code.status_code == 422
+
+    # Der Standard bleibt unveraendert und zuruecksetzbar.
+    assert client.post(f"/api/bank-errors/{error_id}/reset").status_code == 200
+
+
+def test_patch_standard_text_bleibt_editierbar(client: TestClient) -> None:
+    """F-SYN-09/F-SYN-06: Klartext, Empfehlung und wiederholbar sind editierbar."""
+
+    error_id = _entry_id(client, "9800")
+
+    changed = client.patch(
+        f"/api/bank-errors/{error_id}",
+        json={"version": 1, "message": "Neuer Klartext", "recommendation": "Neu", "retryable": False},
+    )
+    assert changed.status_code == 200
+    body = changed.json()
+    assert body["message"] == "Neuer Klartext"
+    assert body["code"] == "9800"
+    assert body["blz"] is None
+    assert body["modified"] is True
+    assert body["retryable"] is False
 
 
 def test_delete_nur_eigene_eintraege(client: TestClient) -> None:

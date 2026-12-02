@@ -10,9 +10,9 @@ Paginierung ``{items, next_cursor}``, Versionsfeld mit 409 und aktuellem Stand
 
 F-SYN-05 (Bankcode -> Klartext und Handlungsempfehlung), F-SYN-06 (wiederholbare
 Codes), F-SYN-09 (BLZ-Bindung, Standardkennzeichnung, Reset ohne Verlust eigener
-Eintraege, eigene Eintraege haben Vorrang). Es werden keine Geheimnisse
-gespeichert oder ausgegeben (N-SEC-01..03); der Leckagetest der Tests sichert
-das.
+Eintraege, eigene Eintraege haben Vorrang; Code/BLZ eines Standards sind gesperrt,
+damit er zuruecksetzbar bleibt). Es werden keine Geheimnisse gespeichert oder
+ausgegeben (N-SEC-01..03); der Leckagetest der Tests sichert das.
 """
 
 from __future__ import annotations
@@ -82,7 +82,10 @@ class BankErrorUpdateRequest(VersionedRequest):
     """Aenderung eines Eintrags mit Versionspruefung (F-SYN-09, F-CON-02).
 
     Nicht gesetzte Felder bleiben unveraendert; ein ausdrueckliches ``blz: null``
-    loest die BLZ-Bindung (allgemeiner Eintrag).
+    loest die BLZ-Bindung (allgemeiner Eintrag). Bei einem Standardeintrag sind
+    ``code`` und ``blz`` gesperrt (422), damit der Reset den mitgelieferten
+    Eintrag zuverlaessig wiederherstellt; ``message``, ``recommendation`` und
+    ``retryable`` bleiben editierbar.
     """
 
     code: str | None = Field(default=None, min_length=1, max_length=_CODE_MAX_LENGTH)

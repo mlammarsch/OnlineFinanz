@@ -370,7 +370,10 @@ Die Fachlogik liegt in `backend/finue/services/bank_access.py`; der Router
 
 Die Fachlogik liegt in `backend/finue/services/bank_errors.py` (CRUD, Vorrang,
 Standard-Reset); der Router `backend/finue/api/bank_errors.py` uebersetzt nur
-HTTP und bringt `prefix="/api"` sowie `require_user` selbst mit.
+HTTP und bringt `prefix="/api"` sowie `require_user` selbst mit. Der App-Start
+legt die mitgelieferten Standardeintraege idempotent an (`seed_defaults` im
+Lifespan); nach dem Start sind sie in der Liste enthalten
+(`is_default = true`), sodass Reset und F-SYN-06 von Anfang an greifen.
 
 | Methode | Pfad | Zweck |
 |---|---|---|
@@ -400,6 +403,10 @@ mitgelieferten Stand ab, dann stellt `reset` ihn wieder her) und `version`:
   Standardeintraegen; BLZ-spezifische vor allgemeinen.
 - **Versionspruefung**: `PATCH` und `DELETE` senden `version`; passt sie nicht,
   antwortet der Server 409 mit `current` (F-CON-02).
+- **Standard-Scope gesperrt**: bei einem Standardeintrag sind `code` und `blz`
+  per `PATCH` nicht aenderbar (422); `message`, `recommendation` und `retryable`
+  bleiben editierbar, damit der Reset den mitgelieferten Eintrag zuverlaessig
+  wiederherstellt.
 - **Scope-Konflikt**: `POST`/`PATCH` auf ein bereits belegtes `(code, blz)`
   liefert 409 mit deutschem Klartext und dem belegenden Eintrag als `current`.
 - **Loeschen**: nur eigene Eintraege; ein Standardeintrag liefert 422

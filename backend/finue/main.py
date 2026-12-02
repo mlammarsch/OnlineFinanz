@@ -25,8 +25,9 @@ from finue.api.frontend_static import resolve_frontend_dist
 from finue.api.routes import build_router
 from finue.config import Settings, get_settings
 from finue.db.engine import create_db_engine, make_session_factory
-from finue.db.migrate import upgrade_to_head
+from finue.db.migrate import is_schema_current, upgrade_to_head
 from finue.logging_setup import configure_logging
+from finue.services.bank_error_defaults import seed_defaults
 from finue.services.events import EventBus, SseBroadcaster
 from finue.services.fints_client import FinTSClientProtocol
 from finue.services.import_uploads import UploadStore
@@ -84,6 +85,16 @@ def create_app(
         logger.info("Schema auf head migriert")
 
         session_factory = make_session_factory(engine)
+        # Mitgelieferte Bankfehler-Standardeintraege idempotent anlegen, damit
+        # das Fehler-Mapping (F-SYN-09) live nicht leer startet und Reset sowie
+        # F-SYN-06 ("wiederholbar") von Anfang an greifen. Der Seed laeuft nur
+        # auf einem migrierten Schema der App-Engine; eine reine :memory:-
+        # Konfiguration teilt das Migrationsschema nicht und wird uebersprungen.
+        if is_schema_current(engine):
+            with session_factory() as seed_session:
+                seeded_errors = seed_defaults(seed_session)
+            if seeded_errors:
+                logger.info("Bankfehler-Standardeintraege angelegt: %s", seeded_errors)
         event_bus = EventBus(clock=resolved_clock)
         sse_broadcaster = SseBroadcaster(
             event_bus,
