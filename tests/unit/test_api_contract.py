@@ -134,6 +134,15 @@ CONTRACT: dict[str, RouteContract] = {
         kind="version",
         reason="Bank-Icon hochladen/entfernen mit Versionspruefung; GET liefert PNG mit ETag (F-KTO-10/11, F-CON-02)",
     ),
+    "/api/banks/{bank_id}/icon/fetch": RouteContract(
+        frozenset({"POST"}),
+        kind="version",
+        reason=(
+            "Bank-Icon einmalig von der hinterlegten Website laden (nur https, gleicher Host, "
+            "hoechstens 3 Weiterleitungen, 10 s, 512 KB, keine private Adresse) mit Versionspruefung "
+            "(F-KTO-08, F-CON-02, N-SEC-05)"
+        ),
+    ),
     "/api/banks/lookup": RouteContract(
         frozenset({"GET"}),
         kind="lesen",

@@ -1,15 +1,21 @@
-"""REST-Router fuer Icon-Upload und -Auslieferung (F-KTO-11, F-CON-02).
+"""REST-Router fuer Icon-Upload, -Auslieferung und Web-Abruf (F-KTO-10/11, F-KTO-08).
 
-Es gibt keinen ausgehenden Abruf (F-KTO-08 gehoert zu M7, N-SEC-05): Icons werden
-ausschliesslich hier hochgeladen oder geloescht. Die Verarbeitung (Groesse,
-Typ am Inhalt, Pixelgrenze, Skalierung auf 128 x 128 PNG) liegt in
-:mod:`finue.services.icons`; dieser Router uebersetzt nur HTTP.
+Icons werden hochgeladen, geloescht, ausgeliefert oder - nur auf ausdrueckliche
+Aktion - einmalig von der Bank-Website geladen; **kein** Abruf beim Anzeigen
+(N-SEC-05). Die Verarbeitung (Groesse, Typ am Inhalt, Pixelgrenze, Skalierung auf
+128 x 128 PNG) liegt in :mod:`finue.services.icons`, die SSRF-gehaertete
+Web-Abruflogik in :mod:`finue.services.bank_icon_fetch`; dieser Router uebersetzt
+nur HTTP.
 
 - ``PUT /api/accounts/{id}/icon`` bzw. ``/api/banks/{id}/icon``: Upload als
   PNG/JPEG/WebP (hoechstens 512 KB) mit ``?version=`` (F-CON-02),
 - ``DELETE`` derselben Pfade mit ``?version=``,
 - ``GET`` liefert das gespeicherte PNG mit ``ETag`` (und ``304`` bei
-  passendem ``If-None-Match``).
+  passendem ``If-None-Match``),
+- ``POST /api/banks/{id}/icon/fetch?version=`` laedt das Bank-Icon einmalig von
+  der in den Stammdaten hinterlegten Website (F-KTO-08, N-SEC-05); die
+  SSRF-Pruefung liegt in :mod:`finue.services.bank_icon_fetch`. Es gibt
+  **keinen** Abruf beim Anzeigen.
 
 Die Groessengrenze aus F-KTO-11 (512 KB) wird vor dem Dekodieren geprueft und
 als 413 ``payload_too_large`` gemeldet; ein unzulaessiger Inhalt als 422
@@ -28,6 +34,7 @@ from finue.api.deps import get_event_bus, get_session, require_user
 from finue.api.errors import ConflictError, DomainError, NotFoundError, PayloadTooLargeError
 from finue.models.account import Account
 from finue.models.bank import Bank
+from finue.services import bank_icon_fetch
 from finue.services import icons as icon_service
 from finue.services.accounts import AccountNotFound, AccountVersionConflict, get_account
 from finue.services.banks import BankNotFound, BankVersionConflict, get_bank
@@ -243,3 +250,37 @@ def clear_bank_icon(
 
     event_bus.emit("bank.changed", bank=bank_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/banks/{bank_id}/icon/fetch", response_model=IconResponse)
+def fetch_bank_icon_route(
+    bank_id: int,
+    version: ExpectedVersion,
+    session: Session = Depends(get_session),
+    event_bus: EventBus = Depends(get_event_bus),
+) -> IconResponse:
+    """Laedt das Bank-Icon einmalig von der hinterlegten Website (F-KTO-08, N-SEC-05).
+
+    Nur auf ausdrueckliche Aktion; prueft ``version`` (F-CON-02) und laedt nur
+    ueber HTTPS vom Host der Website, ohne Weiterleitung auf fremde Hosts,
+    hoechstens drei Weiterleitungen, Timeout 10 s, Antwort hoechstens 512 KB und
+    ohne Abruf privater/loopback-/link-local-/reservierter Adressen. Fehler
+    werden als Klartext gemeldet (keine Website, nicht erreichbar, kein Bild,
+    Format abgelehnt). Ereignis wie beim Icon-Upload: ``bank.changed``.
+    """
+
+    try:
+        change = bank_icon_fetch.fetch_bank_icon(session, bank_id, expected_version=version)
+    except BankNotFound as exc:
+        raise NotFoundError(f"Bank {bank_id} wurde nicht gefunden.") from exc
+    except BankVersionConflict as exc:
+        raise ConflictError(current=_bank_state(session, bank_id)) from exc
+    except IconError as exc:
+        raise _icon_http_error(exc) from exc
+    except bank_icon_fetch.ResponseTooLarge as exc:
+        raise PayloadTooLargeError(str(exc)) from exc
+    except bank_icon_fetch.BankIconFetchError as exc:
+        raise DomainError(str(exc)) from exc
+
+    event_bus.emit("bank.changed", bank=bank_id)
+    return _icon_response(change, _bank_icon_url(bank_id))

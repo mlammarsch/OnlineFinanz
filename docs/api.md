@@ -213,6 +213,7 @@ Liste (kein N+1, N-DB-01). Regeln (Herleitung in
 | GET | `/api/banks/{id}/icon` | Bank-Icon als PNG mit `ETag` (F-KTO-10/11) |
 | PUT | `/api/banks/{id}/icon?version=n` | Bank-Icon hochladen (PNG/JPEG/WebP) (F-KTO-11) |
 | DELETE | `/api/banks/{id}/icon?version=n` | Bank-Icon entfernen (F-KTO-11) |
+| POST | `/api/banks/{id}/icon/fetch?version=n` | Bank-Icon einmalig von der hinterlegten Website laden (F-KTO-08, N-SEC-05) |
 
 `iban` wird beim Anlegen und Pflegen per Modulo-97-Pruefziffer validiert
 (F-KTO-04); `source` ist beim Offline-Konto fest `datei`. Icon-Verweise
@@ -321,8 +322,36 @@ ist unerheblich). Regeln:
 `GET` liefert das gespeicherte PNG (`image/png`) mit `ETag`; passt ein
 `If-None-Match`, antwortet der Server `304 Not Modified`. Ohne gespeichertes Icon
 liefert `GET` 404. Upload und Loeschen pruefen `version` (F-CON-02) und melden
-`account.changed` bzw. `bank.changed` (F-CON-04). Der Web-Abruf von Icons
-(F-KTO-08) gehoert zu M7 und findet hier nicht statt (N-SEC-05).
+`account.changed` bzw. `bank.changed` (F-CON-04).
+
+### Icon aus dem Web laden (F-KTO-08, N-SEC-05)
+
+`POST /api/banks/{id}/icon/fetch?version=n` laedt das Bank-Icon **einmalig auf
+ausdrueckliche Aktion** von der in den Stammdaten hinterlegten Website und
+speichert es ueber dieselbe Pipeline wie der Upload. Es gibt **keinen** Abruf
+beim Anzeigen. Die Fachlogik liegt in
+`backend/finue/services/bank_icon_fetch.py`. Regeln (SSRF-gehaertet):
+
+- nur **https** und nur Port 443; Website-Host aus `website` (F-KTO-10),
+- Reihenfolge: zuerst `<link rel="icon">`/`apple-touch-icon` der Startseite
+  **auf demselben Host**, sonst `/favicon.ico`; ein Icon-Link auf einen fremden
+  Host wird uebersprungen,
+- Weiterleitungen hoechstens **3**, ausschliesslich auf den gleichen Host (sonst
+  Abbruch), Timeout **10 s** je Verbindung, Antwort hoechstens **512 KB**,
+- DNS wird selbst aufgeloest; **jede** aufgeloeste Adresse muss oeffentlich sein
+  (kein privates, Loopback-, Link-Local- oder reserviertes Netz), und der
+  Transport verbindet auf die gepruefte IP (schuetzt vor DNS-Rebinding),
+- die geladenen Bytes laufen durch die Icon-Pipeline (F-KTO-11); Favicons
+  duerfen zusaetzlich **ICO** sein, SVG bleibt abgelehnt, gespeichert wird
+  **128 x 128 PNG**,
+- Fehler im Klartext (`domain_error`): keine Website hinterlegt, Website nicht
+  erreichbar, kein Bild gefunden, Format abgelehnt; eine zu grosse Antwort
+  liefert 413 `payload_too_large`.
+
+Die Route prueft `version` (F-CON-02, 409 mit `current`) und meldet wie der
+Upload das Ereignis `bank.changed` (F-CON-04). Es kommt kein neuer HTTP-Client
+hinzu: der Standard-Transport nutzt die Standardbibliothek. Der Abruf ist nur
+zur Bank-Website erlaubt (N-SEC-05).
 
 ## Bankzugaenge lesen (F-SYN-01/08)
 

@@ -6,16 +6,22 @@ Pillow-``verify``), schuetzt vor Dekompressionsbomben ueber eine Pixelgrenze,
 skaliert das Bild auf 128 x 128 px mit erhaltenem Seitenverhaeltnis und speichert
 es als PNG in ``account.icon`` bzw. ``bank.icon`` (samt ``icon_mime``).
 
+Fuer den Web-Abruf des Bank-Icons (F-KTO-08, :mod:`finue.services.bank_icon_fetch`)
+nimmt :func:`process_icon` per ``allow_ico=True`` zusaetzlich ICO an, weil Favicons
+haeufig in diesem Format vorliegen. Der **Upload** (F-KTO-11) bleibt unveraendert
+bei PNG/JPEG/WebP; SVG bleibt in beiden Wegen ausgeschlossen (Skript-Risiko).
+
 Die Groessengrenze von 512 KB wird **vor** dem Dekodieren geprueft, damit ein
-grosser Upload nicht erst Pillow erreicht. Es findet **kein** ausgehender Abruf
-statt (F-KTO-08 gehoert zu M7, N-SEC-05).
+grosser Upload nicht erst Pillow erreicht. Dieses Modul selbst loest **keinen**
+ausgehenden Abruf aus; den Web-Abruf (F-KTO-08, N-SEC-05) kapselt
+:mod:`finue.services.bank_icon_fetch` und uebergibt die Bytes hierher.
 
 Referenzierte Anforderungen:
 
 - F-KTO-11 (Upload PNG/JPEG/WebP, hoechstens 512 KB, Pruefung am Inhalt,
   Skalierung auf 128 x 128 PNG in der Datenbank),
 - F-CON-02 (optimistisches Sperren beim Ersetzen/Loeschen des Icons),
-- N-SEC-05 (kein ausgehender Abruf), N-OPS-02 (Speicherung in der Datenbank).
+- N-SEC-05 (kein ausgehender Abruf aus diesem Modul), N-OPS-02 (Speicherung in der Datenbank).
 """
 
 from __future__ import annotations
@@ -66,6 +72,9 @@ TARGET_SIZE: Final = (128, 128)
 MAX_PIXELS: Final = 4096 * 4096
 
 _ALLOWED_FORMATS: Final = frozenset({"PNG", "JPEG", "WEBP"})
+#: ICO nur fuer den Web-Abruf (F-KTO-08); der Upload (F-KTO-11) nimmt es nicht an.
+_ICO_FORMAT: Final = "ICO"
+_ICO_SIGNATURE: Final = b"\x00\x00\x01\x00"
 _PNG_SIGNATURE: Final = b"\x89PNG\r\n\x1a\n"
 _JPEG_SIGNATURE: Final = b"\xff\xd8\xff"
 _BOMB_MESSAGE: Final = "Das Bild ist zu gross (Schutz vor Dekompressionsbomben)."
@@ -114,7 +123,11 @@ class IconChange:
 
 
 def detect_image_format(data: bytes) -> str | None:
-    """Erkennt PNG, JPEG oder WebP an der Signatur (Typpruefung am Inhalt, F-KTO-11)."""
+    """Erkennt PNG, JPEG, WebP oder ICO an der Signatur (Typpruefung am Inhalt, F-KTO-11).
+
+    ICO wird am Inhalt erkannt, aber nur vom Web-Abruf (``allow_ico=True``)
+    angenommen; der Upload lehnt es ab (F-KTO-11).
+    """
 
     if data.startswith(_PNG_SIGNATURE):
         return "PNG"
@@ -122,6 +135,8 @@ def detect_image_format(data: bytes) -> str | None:
         return "JPEG"
     if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "WEBP"
+    if data.startswith(_ICO_SIGNATURE):
+        return _ICO_FORMAT
     return None
 
 
@@ -132,12 +147,16 @@ def _looks_like_svg(data: bytes) -> bool:
     return head.startswith(b"<svg") or (head.startswith(b"<?xml") and b"<svg" in head)
 
 
-def _verify_image(data: bytes) -> str:
+def _verify_image(data: bytes, allowed: frozenset[str]) -> str:
     """Oeffnet und verifiziert das Bild mit Pillow; liefert das Format.
+
+    Args:
+        data: Die rohen Bildbytes.
+        allowed: Die am Inhalt erlaubten Pillow-Formate.
 
     Raises:
         IconDecompressionBomb: Pillow meldet eine Dekompressionsbombe.
-        IconTypeInvalid: Der Inhalt ist kein lesbares PNG/JPEG/WebP.
+        IconTypeInvalid: Der Inhalt ist kein lesbares, erlaubtes Bild.
     """
 
     try:
@@ -152,20 +171,25 @@ def _verify_image(data: bytes) -> str:
         raise IconDecompressionBomb(_BOMB_MESSAGE) from exc
     except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as exc:
         raise IconTypeInvalid("Der Dateiinhalt ist kein lesbares PNG-, JPEG- oder WebP-Bild.") from exc
-    if image_format not in _ALLOWED_FORMATS:
+    if image_format not in allowed:
         raise IconTypeInvalid(_TYPE_MESSAGE)
     return image_format
 
 
-def process_icon(data: bytes) -> ProcessedIcon:
+def process_icon(data: bytes, *, allow_ico: bool = False) -> ProcessedIcon:
     """Prueft, skaliert und kodiert einen Icon-Upload als PNG (F-KTO-11).
 
     Reihenfolge: Groesse (vor dem Dekodieren), Signatur, Pillow-``verify``,
     Pixelgrenze, dann Skalierung auf 128 x 128 mit erhaltenem Seitenverhaeltnis.
 
+    Args:
+        data: Die rohen Bildbytes.
+        allow_ico: Nimmt zusaetzlich ICO an (nur Web-Abruf, F-KTO-08); der
+            Standard ``False`` laesst den Upload bei PNG/JPEG/WebP (F-KTO-11).
+
     Raises:
         IconTooLarge: ``data`` ist groesser als :data:`MAX_ICON_BYTES`.
-        IconTypeInvalid: Der Inhalt ist SVG oder kein PNG/JPEG/WebP.
+        IconTypeInvalid: Der Inhalt ist SVG oder kein zulaessiges Bild.
         IconDecompressionBomb: Die Pixelzahl ueberschreitet :data:`MAX_PIXELS`.
     """
 
@@ -176,13 +200,16 @@ def process_icon(data: bytes) -> ProcessedIcon:
             f"Das Icon darf hoechstens {MAX_ICON_BYTES // 1024} KB gross sein.",
         )
 
+    allowed = _ALLOWED_FORMATS | {_ICO_FORMAT} if allow_ico else _ALLOWED_FORMATS
     sniffed = detect_image_format(data)
     if sniffed is None:
         if _looks_like_svg(data):
             raise IconTypeInvalid(_SVG_MESSAGE)
         raise IconTypeInvalid(_TYPE_MESSAGE)
+    if sniffed not in allowed:
+        raise IconTypeInvalid(_TYPE_MESSAGE)
 
-    verified = _verify_image(data)
+    verified = _verify_image(data, allowed)
     if verified != sniffed:
         raise IconTypeInvalid("Der Dateiinhalt passt nicht zur erkannten Bildart.")
 
@@ -299,8 +326,12 @@ def set_bank_icon(
     *,
     expected_version: int,
     data: bytes,
+    allow_ico: bool = False,
 ) -> IconChange:
     """Setzt das Icon einer Bank als PNG (F-KTO-11, F-CON-02).
+
+    ``allow_ico=True`` laesst zusaetzlich ICO zu (Web-Abruf, F-KTO-08); der
+    Standard ``False`` haelt den Upload bei PNG/JPEG/WebP (F-KTO-11).
 
     Raises:
         BankNotFound: Die Bank existiert nicht.
@@ -308,7 +339,7 @@ def set_bank_icon(
         IconError: Der Upload ist zu gross, kein zulaessiges Bild oder eine Bombe.
     """
 
-    processed = process_icon(data)
+    processed = process_icon(data, allow_ico=allow_ico)
     checked_version = _checked_version(expected_version)
     bank = get_bank(session, bank_id)
     if bank.version != checked_version:
