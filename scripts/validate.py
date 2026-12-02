@@ -14,10 +14,13 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable
 
@@ -35,6 +38,7 @@ BLOCKS = [
     "perf",
     "e2e",
     "e2e-m6",
+    "e2e-m7",
     "api-e2e",
     "mcp",
     "concurrency",
@@ -320,6 +324,104 @@ def _run_pytest(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
+# Frisches, lauf-eigenes Basisverzeichnis und zuverlaessiger Prozessbaum-Abbruch
+# fuer die server-/browserlastigen Bloecke (Improve-Eintrag T-161/Perf, T-162).
+# Der perf-Block war nach vielen Laeufen in ein angewachsenes
+# ``%TEMP%\pytest-of-*`` gelaufen; ein per Timeout abgebrochener Lauf hinterliess
+# ausserdem verwaiste ``finue serve``-Prozesse. Beide Bloecke (``perf`` und die
+# E2E-Bloecke) laufen daher mit ``--basetemp`` unter einem je Lauf erzeugten
+# Ordner, der nach dem Lauf entfernt wird, und mit einer Obergrenze unter dem
+# Harness-VERIFY_TIMEOUT (300 s); bei Ueberschreitung wird der ganze Prozessbaum
+# (uv -> pytest -> uvicorn) beendet.
+PYTEST_BASETEMP_PREFIX = "finue-pytest-"
+PYTEST_BLOCK_TIMEOUT_SECONDS = 290.0
+
+
+@contextmanager
+def _per_run_basetemp(name: str) -> Iterator[Path]:
+    """Je Lauf frischer ``--basetemp``-Wurzelordner, nach dem Lauf entfernt (T-162).
+
+    ``name`` benennt den Block; der Ordner liegt unter dem System-Temp, wird aber
+    je Lauf neu angelegt und im ``finally`` wieder entfernt, damit sich der
+    Zustand nicht ueber Laeufe ansammelt (Improve-Eintrag T-161/Perf).
+    """
+
+    slug = "".join(ch if ch.isalnum() else "-" for ch in name).strip("-") or "run"
+    root = Path(tempfile.mkdtemp(prefix=f"{PYTEST_BASETEMP_PREFIX}{slug}-"))
+    try:
+        yield root
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def _process_group_kwargs() -> dict[str, object]:
+    """Popen-Kwargs fuer eine eigene Prozessgruppe (Prozessbaum-Abbruch, T-162)."""
+
+    if os.name == "nt":
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    return {"start_new_session": True}
+
+
+def _terminate_process_tree(proc: subprocess.Popen[str]) -> None:
+    """Beendet einen pytest-Prozess samt Kindern (uv, pytest, uvicorn) (T-162)."""
+
+    if proc.poll() is None:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, text=True)
+        else:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                pass
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        if os.name != "nt":
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+        proc.kill()
+
+
+def _run_pytest_isolated(
+    cmd: list[str],
+    *,
+    basetemp: Path,
+    timeout: float = PYTEST_BLOCK_TIMEOUT_SECONDS,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """pytest-Lauf mit frischem ``--basetemp`` und Prozessbaum-Abbruch (T-162).
+
+    Gegenstueck zu :func:`_run_pytest` fuer die Bloecke ``perf``, ``e2e``,
+    ``e2e-m6`` und ``e2e-m7`` (Improve-Eintrag T-161/Perf): jeder Lauf bekommt ein
+    eigenes ``basetemp`` (frische ``tmp_path``, kein angewachsenes
+    ``%TEMP%\\pytest-of-*``) und laeuft in einer eigenen Prozessgruppe. Bei
+    Ueberschreitung von ``timeout`` beendet :func:`_terminate_process_tree` den
+    ganzen Baum (auch bei Timeout), damit keine verwaisten Serverprozesse bleiben.
+    """
+
+    args = [*cmd, f"--basetemp={basetemp}"]
+    proc = subprocess.Popen(
+        args,
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        **_process_group_kwargs(),
+    )
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _terminate_process_tree(proc)
+        stdout, stderr = proc.communicate()
+        stdout = (stdout or "") + f"\n[validate.py] Timeout nach {timeout:.0f}s; Prozessbaum abgebrochen."
+    return subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
+
+
 def check_integration() -> Result:
     """pytest: Integrationstests des M3-Sync-Pfads, mindestens ein gesammelter Test.
 
@@ -459,15 +561,12 @@ def check_perf() -> Result:
         env = dict(os.environ)
         env[PERF_REPORT_ENV] = str(report)
         try:
-            proc = subprocess.run(
-                ["uv", "run", "pytest", "-m", "perf", "tests/perf", "-q", "-s"],
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                env=env,
-            )
+            with _per_run_basetemp("perf") as basetemp:
+                proc = _run_pytest_isolated(
+                    ["uv", "run", "pytest", "-m", "perf", "tests/perf", "-q", "-s"],
+                    basetemp=basetemp,
+                    env=env,
+                )
         except Exception as exc:  # Pruefung darf nie still abbrechen
             return False, f"Fehler beim Ausfuehren: {exc!r}"
 
@@ -679,6 +778,12 @@ E2E_PARALLEL_GROUPS = 5
 # bleiben; der M6-Block ``e2e-m6`` faehrt genau dieses Verzeichnis.
 E2E_M6_DIR = "tests/e2e/m6"
 
+# Verzeichnis der M7-Browser-E2E-Tests (T-162, inkl. Touch-Gesten). Die Bloecke
+# ``e2e`` und ``e2e-m6`` schliessen es per ``--ignore`` aus, damit jeder Block
+# unter dem Harness-VERIFY_TIMEOUT bleibt; der M7-Block ``e2e-m7`` faehrt genau
+# dieses Verzeichnis.
+E2E_M7_DIR = "tests/e2e/m7"
+
 
 def _collected_test_files(collected_stdout: str) -> list[str]:
     """Testdateien in Sammelreihenfolge aus der ``--collect-only``-Ausgabe."""
@@ -692,9 +797,12 @@ def _collected_test_files(collected_stdout: str) -> list[str]:
     return files
 
 
-def _run_e2e_files(files: list[str]) -> subprocess.CompletedProcess[str]:
-    """E2E-Testdateien ausfuehren; Cache-Provider aus (parallele Prozesse)."""
-    return _run_pytest(["uv", "run", "pytest", "-m", "e2e", "-p", "no:cacheprovider", "-q", *files])
+def _run_e2e_files(files: list[str], *, basetemp: Path) -> subprocess.CompletedProcess[str]:
+    """E2E-Testdateien ausfuehren; Cache-Provider aus, frisches ``basetemp`` (T-162)."""
+    return _run_pytest_isolated(
+        ["uv", "run", "pytest", "-m", "e2e", "-p", "no:cacheprovider", "-q", *files],
+        basetemp=basetemp,
+    )
 
 
 # Der Unit-Block (``tests/unit``) umfasst mit M6 ueber 1600 Tests. Sequenziell
@@ -732,16 +840,19 @@ def _run_failure(proc: subprocess.CompletedProcess[str]) -> Result:
     return False, f"Exit {proc.returncode}: {detail}"
 
 
-def _e2e_plan(directory: str, *, ignore_m6: bool = False) -> list[str]:
-    """pytest-Plan eines Browser-E2E-Blocks (T-122, T-142).
+def _e2e_plan(directory: str, *, ignore_m6: bool = False, ignore_m7: bool = False) -> list[str]:
+    """pytest-Plan eines Browser-E2E-Blocks (T-122, T-142, T-162).
 
-    ``ignore_m6`` schliesst das Verzeichnis :data:`E2E_M6_DIR` aus, damit der
-    M5-Block ``e2e`` die M6-Tests nicht mitsammelt; der Block ``e2e-m6`` setzt
-    ``directory`` auf genau dieses Verzeichnis.
+    ``ignore_m6`` schliesst das Verzeichnis :data:`E2E_M6_DIR` aus, ``ignore_m7``
+    das Verzeichnis :data:`E2E_M7_DIR`, damit die Bloecke ``e2e`` und ``e2e-m6``
+    die M7-Tests nicht mitsammeln; der Block ``e2e-m6`` setzt ``directory`` auf
+    genau :data:`E2E_M6_DIR`, der Block ``e2e-m7`` auf :data:`E2E_M7_DIR`.
     """
     plan = ["uv", "run", "pytest", "-m", "e2e"]
     if ignore_m6:
         plan.append(f"--ignore={E2E_M6_DIR}")
+    if ignore_m7:
+        plan.append(f"--ignore={E2E_M7_DIR}")
     plan.append(directory)
     return plan
 
@@ -749,41 +860,50 @@ def _e2e_plan(directory: str, *, ignore_m6: bool = False) -> list[str]:
 def _run_e2e_block(plan: list[str], *, label: str, empty_label: str) -> Result:
     """Einen Browser-E2E-Lauf mit Warmlauf und parallelen Gruppen ausfuehren.
 
-    Gemeinsame Umsetzung der Bloecke ``e2e`` (T-122) und ``e2e-m6`` (T-142):
-    Sammellauf, mindestens ein Test, ein sequenzieller Warmlauf (baut das
-    Frontend einmal je Sitzung) und anschliessend parallele Gruppen, damit der
-    Block unter dem Harness-VERIFY_TIMEOUT bleibt. Der Exit-Code entscheidet.
+    Gemeinsame Umsetzung der Bloecke ``e2e`` (T-122), ``e2e-m6`` (T-142) und
+    ``e2e-m7`` (T-162): Sammellauf, mindestens ein Test, ein sequenzieller
+    Warmlauf (baut das Frontend einmal je Sitzung) und anschliessend parallele
+    Gruppen, damit der Block unter dem Harness-VERIFY_TIMEOUT bleibt. Jeder
+    pytest-Prozess laeuft mit frischem, lauf-eigenem ``--basetemp`` (Improve-
+    Eintrag T-161/Perf); bei Timeout beendet :func:`_terminate_process_tree` den
+    Prozessbaum. Der Exit-Code entscheidet.
     """
     try:
-        collected = _run_pytest([*plan, "--collect-only", "-q"])
-        if collected.returncode != 0:
-            detail = (collected.stderr.strip() or collected.stdout.strip()).splitlines()
-            return False, f"Sammellauf Exit {collected.returncode}: {detail[-1] if detail else 'keine Ausgabe'}"
-        count = sum(1 for line in collected.stdout.splitlines() if "::" in line)
-        if count < 1:
-            return False, f"keine {empty_label} gesammelt"
-        files = _collected_test_files(collected.stdout)
-        if not files:
-            return False, f"keine {empty_label}-Testdateien gesammelt"
+        with _per_run_basetemp(label) as root:
+            collected = _run_pytest_isolated([*plan, "--collect-only", "-q"], basetemp=root / "collect")
+            if collected.returncode != 0:
+                detail = (collected.stderr.strip() or collected.stdout.strip()).splitlines()
+                return False, f"Sammellauf Exit {collected.returncode}: {detail[-1] if detail else 'keine Ausgabe'}"
+            count = sum(1 for line in collected.stdout.splitlines() if "::" in line)
+            if count < 1:
+                return False, f"keine {empty_label} gesammelt"
+            files = _collected_test_files(collected.stdout)
+            if not files:
+                return False, f"keine {empty_label}-Testdateien gesammelt"
 
-        # Warmlauf: baut das Frontend einmal (sitzungs-scoped) ueber die erste Datei.
-        warmup = _run_e2e_files(files[:1])
-        if warmup.returncode != 0:
-            return _run_failure(warmup)
+            # Warmlauf: baut das Frontend einmal (sitzungs-scoped) ueber die erste Datei.
+            warmup = _run_e2e_files(files[:1], basetemp=root / "warmup")
+            if warmup.returncode != 0:
+                return _run_failure(warmup)
 
-        rest = files[1:]
-        groups = [rest[index::E2E_PARALLEL_GROUPS] for index in range(E2E_PARALLEL_GROUPS)]
-        groups = [group for group in groups if group]
-        if len(groups) > 1:
-            from concurrent.futures import ThreadPoolExecutor
+            rest = files[1:]
+            groups = [rest[index::E2E_PARALLEL_GROUPS] for index in range(E2E_PARALLEL_GROUPS)]
+            groups = [group for group in groups if group]
 
-            with ThreadPoolExecutor(max_workers=len(groups)) as pool:
-                results = list(pool.map(_run_e2e_files, groups))
-        else:
-            results = [_run_e2e_files(group) for group in groups]
-        for proc in results:
-            if proc.returncode != 0:
-                return _run_failure(proc)
+            def _run_group(indexed: tuple[int, list[str]]) -> subprocess.CompletedProcess[str]:
+                index, group = indexed
+                return _run_e2e_files(group, basetemp=root / f"group{index}")
+
+            if len(groups) > 1:
+                from concurrent.futures import ThreadPoolExecutor
+
+                with ThreadPoolExecutor(max_workers=len(groups)) as pool:
+                    results = list(pool.map(_run_group, enumerate(groups)))
+            else:
+                results = [_run_group((index, group)) for index, group in enumerate(groups)]
+            for proc in results:
+                if proc.returncode != 0:
+                    return _run_failure(proc)
     except Exception as exc:  # Pruefung darf nie still abbrechen
         return False, f"Fehler beim Ausfuehren: {exc!r}"
     return True, f"{count} gesammelt; {label} gruen (1 Warmlauf + {len(groups)} parallele Gruppen)"
@@ -802,7 +922,7 @@ def check_e2e() -> Result:
     """
 
     return _run_e2e_block(
-        _e2e_plan("tests/e2e", ignore_m6=True),
+        _e2e_plan("tests/e2e", ignore_m6=True, ignore_m7=True),
         label="Desktop und Mobil",
         empty_label="E2E-Tests",
     )
@@ -828,7 +948,7 @@ def check_e2e_m6() -> Result:
     """
 
     return _run_e2e_block(
-        _e2e_plan(E2E_M6_DIR),
+        _e2e_plan(E2E_M6_DIR, ignore_m7=True),
         label="M6",
         empty_label="M6-E2E-Tests",
     )
@@ -837,6 +957,31 @@ def check_e2e_m6() -> Result:
 E2E_M6_CHECK: tuple[str, Callable[[], Result]] = (
     "Browser-E2E M6 unter tests/e2e/m6 (D7, T-142)",
     check_e2e_m6,
+)
+
+
+def check_e2e_m7() -> Result:
+    """Browser-E2E der M7-Oberflaechen unter ``tests/e2e/m7`` (T-162, D7).
+
+    Referenziert F-MOB-07/08/10/11/13/14/15 (Touch-Gesten und Mobil-Feinschliff),
+    F-UI-01 (Startseite laedt) sowie die M7-Nahtstellen Kontenverwaltung und
+    Einstellungen. Fuehrt die Browser-E2E-Tests (pytest-Marker ``e2e``) genau
+    unter :data:`E2E_M7_DIR` aus und verlangt mindestens einen gesammelten Test;
+    der Exit-Code entscheidet. Der Block bleibt getrennt von ``e2e`` und
+    ``e2e-m6``, damit jeder Befehl unter dem Harness-VERIFY_TIMEOUT bleibt; die
+    Dateien laufen in :data:`E2E_PARALLEL_GROUPS` Gruppen gleichzeitig.
+    """
+
+    return _run_e2e_block(
+        _e2e_plan(E2E_M7_DIR),
+        label="M7",
+        empty_label="M7-E2E-Tests",
+    )
+
+
+E2E_M7_CHECK: tuple[str, Callable[[], Result]] = (
+    "Browser-E2E M7 unter tests/e2e/m7 inkl. Touch-Gesten (D7, T-162)",
+    check_e2e_m7,
 )
 
 STAGE_M4: list[tuple[str, Callable[[], Result]]] = [
@@ -866,6 +1011,17 @@ STAGE_M6: list[tuple[str, Callable[[], Result]]] = [
     E2E_M6_CHECK,
 ]
 
+# M7-Pruefungen: der M7-Browser-E2E-Block (T-162) unter ``tests/e2e/m7``. Die
+# Bloecke ``e2e`` und ``e2e-m6`` sammeln dieses Verzeichnis nicht mit
+# (``--ignore``), damit jeder Block getrennt und unter dem Harness-VERIFY_TIMEOUT
+# laeuft; STAGE_M7 weist ihn fuer die Abnahme ``validate.py m7`` explizit aus.
+# lint, types, unit, smoke, integration, roundtrip, perf, concurrency, api-e2e,
+# frontend, e2e und e2e-m6 liefern die m0..m6-Stufen, die run_stage kumulativ vor
+# m7 ausfuehrt.
+STAGE_M7: list[tuple[str, Callable[[], Result]]] = [
+    E2E_M7_CHECK,
+]
+
 # Umgesetzte Stufen. Neue Stufen mit dem jeweiligen Milestone hier eintragen.
 # Die m<n>-Kette haengt run_stage selbst an; die Eintraege enthalten daher nur
 # die Stufe selbst, sonst laufen m0/m1-Checks doppelt.
@@ -877,12 +1033,14 @@ IMPLEMENTED: dict[str, list[tuple[str, Callable[[], Result]]]] = {
     "m4": STAGE_M4,
     "m5": STAGE_M5,
     "m6": STAGE_M6,
+    "m7": STAGE_M7,
     "roundtrip": [ROUNDTRIP_CHECK],
     "perf": [PERF_CHECK],
     "concurrency": [CONCURRENCY_CHECK],
     "api-e2e": [API_E2E_CHECK],
     "e2e": [E2E_CHECK],
     "e2e-m6": [E2E_M6_CHECK],
+    "e2e-m7": [E2E_M7_CHECK],
     "frontend": [FRONTEND_CHECK],
 }
 

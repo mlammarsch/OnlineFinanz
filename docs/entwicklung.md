@@ -74,9 +74,14 @@ Der Block `unit` in `scripts/validate.py` umfasst mit M6 ueber 1600 Tests und
 ueberschreitet sequenziell das Harness-VERIFY_TIMEOUT von 300 s. Er teilt die
 gesammelten Testdateien daher auf vier Gruppen und faehrt sie gleichzeitig (je
 Gruppe ein pytest-Prozess mit eigenem `tmp_path`, ohne Cache-Provider); die
-Abdeckung bleibt vollstaendig. Die Browser-E2E-Bloecke `e2e` und `e2e-m6` fahren
-aus demselben Grund in fuenf parallelen Gruppen (Konstante
-`E2E_PARALLEL_GROUPS` in `scripts/validate.py`).
+Abdeckung bleibt vollstaendig. Die Browser-E2E-Bloecke `e2e`, `e2e-m6` und
+`e2e-m7` fahren aus demselben Grund in fuenf parallelen Gruppen (Konstante
+`E2E_PARALLEL_GROUPS` in `scripts/validate.py`). Die server-/browserlastigen
+Bloecke `perf`, `e2e`, `e2e-m6` und `e2e-m7` laufen mit frischem, lauf-eigenem
+`--basetemp` (unter einem je Lauf erzeugten Ordner, nach dem Lauf entfernt) und
+brechen bei Ueberschreitung von `PYTEST_BLOCK_TIMEOUT_SECONDS` den ganzen
+Prozessbaum (uv -> pytest -> uvicorn) ab, damit keine verwaisten Serverprozesse
+und kein angewachsenes `%TEMP%\pytest-of-*` zurueckbleiben.
 
 ## E2E-Tests (Browser)
 
@@ -120,6 +125,34 @@ Zugangsdaten (D8, N-SEC-01/02). Der Konsolenwaechter meldet jeden Konsolen- und
 Seitenfehler sowie jede Anfrage an einen fremden Host als Testfehler; die erwartete
 409-Ressourcenmeldung gibt ein Test nur ueber die Fixture `allow_conflict_console`
 frei (Improve-Eintrag T-130).
+
+## E2E-Tests M7 (Touch-Gesten)
+
+Die M7-Browser-Tests liegen getrennt unter `tests/e2e/m7` und laufen ueber den
+eigenen Block `e2e-m7`; die Bloecke `e2e` und `e2e-m6` sammeln dieses Verzeichnis
+nicht mit (`--ignore=tests/e2e/m7`), damit jeder Befehl unter dem
+Harness-VERIFY_TIMEOUT bleibt.
+
+```powershell
+python scripts/validate.py e2e-m7    # M7-Browser-E2E inkl. Touch-Gesten (Block e2e-m7)
+```
+
+Die Touch-Gesten (Langdruck, Wischen links/rechts, Herunterziehen) bildet das
+Hilfsmodul `tests/e2e/m7/gestures.py` ab. Playwrights High-Level-API kennt weder
+Langdruck noch praezise Wischpfade, deshalb senden die Helfer rohe
+Touch-Ereignisse ueber das CDP-Input-Protokoll (`Input.dispatchTouchEvent`):
+
+- `long_press(page, locator, duration_ms=700)` - Auswahlmodus per langem Druecken
+  (F-MOB-07),
+- `swipe_left(page, locator, ...)` / `swipe_right(page, locator, ...)` -
+  Wisch-Aktionen auf der Buchungszeile (F-MOB-08),
+- `pull_down(page, locator, distance=200)` - Ansicht durch Herunterziehen
+  aktualisieren (F-MOB-10).
+
+Die Helfer laufen im Mobil-Kontext (390x844, `has_touch`, `is_mobile`; D7) und
+werden in `tests/e2e/m7/test_m7_smoke.py` gegen eine Testseite (`page.set_content`)
+geprueft; die M7-Touch-Tests (T-170/T-173/T-181) und der mobile Ablauf (T-186)
+bauen darauf auf.
 
 ## Produktionsbetrieb
 
