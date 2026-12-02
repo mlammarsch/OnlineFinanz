@@ -4,15 +4,16 @@
  * Zeigt alle Felder nach F-DET-01: Gegenpartei, IBAN, Betrag gross,
  * Verwendungszweck (aufklappbar, vollstaendig), Buchungstag, Wertstellung,
  * Buchungsart, Quelle mit Import-Lauf, Pruef-Flag, Abstimmungskennzeichen mit
- * Zeitpunkt und Herkunft sowie die externe Referenz (hier nur Anzeige; die
- * Pflege folgt in M6). Notiz und Kennzeichen sind bearbeitbar.
+ * Zeitpunkt und Herkunft sowie die externe Referenz. Notiz, externe Referenz und
+ * Kennzeichen sind bearbeitbar.
  *
  * Alle Werte stammen aus `GET /api/transactions/{id}`. Die Kennzeichen werden
  * per **Setz-Semantik** gesetzt (F-CON-01); eine vorgemerkte Buchung laesst
- * sich nicht abstimmen und erklaert das an Ort und Stelle. Ein Versionskonflikt
- * beim Speichern der Notiz meldet der Hinweis-Toast, der Datensatz wird neu
- * geladen; die Eingabe bleibt im Editor erhalten (voller Konfliktdialog M6).
- * Nur Design-Tokens (F-DES-09), Symbole nur Lucide (F-DES-07).
+ * sich nicht abstimmen und erklaert das an Ort und Stelle. Notiz und externe
+ * Referenz tragen die bekannte Version mit (F-CON-02); ein Versionskonflikt
+ * oeffnet den Konfliktdialog mit beiden Staenden (T-146) in der Fachkomponente
+ * (`NoteEditor`/`ExternalRefEditor`). Nur Design-Tokens (F-DES-09), Symbole nur
+ * Lucide (F-DES-07).
  */
 
 import { useQuery } from '@tanstack/react-query'
@@ -33,6 +34,7 @@ import { Skeleton } from '../../components/ui/Skeleton'
 import { useToast } from '../../components/ui/Toast'
 import { formatDate, formatDateTime, formatIban } from '../../lib/format'
 import { CONFLICT_TOAST_TEXT, useSetChecked, useSetReconciled } from '../transactions/mutations'
+import { ExternalRefEditor } from './ExternalRefEditor'
 import { NoteEditor } from './NoteEditor'
 
 export interface TransactionDetailProps {
@@ -173,7 +175,6 @@ export function TransactionDetail({ transactionId }: TransactionDetailProps) {
           <Field name="Gegenpartei">{data.counterparty ?? DASH}</Field>
           <Field name="IBAN">{data.counterparty_iban === null ? DASH : formatIban(data.counterparty_iban)}</Field>
           <Field name="Import-Lauf">{runLabel(data.import_run)}</Field>
-          <Field name="Externe Referenz">{data.external_ref ?? DASH}</Field>
         </dl>
       </Card>
 
@@ -242,12 +243,20 @@ export function TransactionDetail({ transactionId }: TransactionDetailProps) {
       </Card>
 
       <Card>
+        <ExternalRefEditor
+          key={`ref-${data.id}`}
+          transactionId={data.id}
+          externalRef={data.external_ref}
+          version={data.version}
+        />
+      </Card>
+
+      <Card>
         <NoteEditor
           key={data.id}
           transactionId={data.id}
           note={data.note}
           version={data.version}
-          onConflict={conflict}
         />
       </Card>
     </div>

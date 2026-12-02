@@ -91,7 +91,7 @@ def _first_pending_row(page: Page) -> Locator | None:
 def _open_account(page: Page, base_url: str, account_id: int) -> None:
     """Oeffnet die Buchungsliste eines Kontos und wartet auf die Zeilen (F-BUC-01)."""
 
-    page.goto(f"{base_url}/konten/{account_id}", wait_until="load")
+    page.goto(f"{base_url}/konten/{account_id}?period=all", wait_until="load")
     expect(_rows(page).first).to_be_visible()
 
 
@@ -137,8 +137,9 @@ def test_marker_setzen_und_zuruecksetzen_f_buc_04(e2e_server, desktop_page: Page
         marker.click()
     expect(marker).to_have_attribute("aria-pressed", "true")
     assert desktop_page.url == url_before, "Klick auf den Marker darf nicht navigieren."
-    assert desktop_page.url.endswith(f"/konten/{account_id}")
-    expect(desktop_page.locator('[data-testid="selection-bar"]')).to_have_count(0)
+    assert f"/konten/{account_id}" in desktop_page.url
+    # Der Marker-Klick waehlt nicht aus: die Leiste bleibt bei "Nichts ausgewaehlt".
+    expect(desktop_page.get_by_test_id("selection-bar")).to_contain_text("Nichts ausgewaehlt")
     with httpx.Client(base_url=e2e_server.base_url, timeout=30.0) as client:
         _wait_flag(client, transaction_id, "checked", True)
 
@@ -193,7 +194,7 @@ def test_zweiter_kontext_sieht_aenderung_per_sse_f_ui_07(
 
     with desktop_page.expect_request(lambda r: list_url in r.url and r.method == "GET"):
         with desktop_page.expect_request(lambda r: "/api/events" in r.url):
-            desktop_page.goto(f"{e2e_server.base_url}/konten/{account_id}", wait_until="load")
+            desktop_page.goto(f"{e2e_server.base_url}/konten/{account_id}?period=all", wait_until="load")
 
     row_a = _first_unchecked_row(desktop_page, pending=True)
     transaction_id = int(row_a.get_attribute("data-transaction-id") or "0")

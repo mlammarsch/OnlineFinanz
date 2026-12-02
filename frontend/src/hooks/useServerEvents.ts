@@ -71,6 +71,16 @@ export interface ServerEventsOptions {
   visibilityTarget?: VisibilityTargetLike | null
   /** Ziel fuer `online`; Standard `window`. */
   onlineTarget?: EventTargetLike | null
+  /**
+   * Zusaetzlicher Empfaenger jedes entpackten Ereignisses (T-153).
+   *
+   * Wird **nach** der Invalidierung aufgerufen und aendert die Invalidierung
+   * nicht. Der TAN-Dialog nutzt ihn, um `sync.tan_required`/`sync.tan_answered`
+   * in **derselben** einen Ereignisverbindung zu empfangen (F-SYN-04, F-UI-07:
+   * keine zweite `EventSource`). Fehlt der Empfaenger, bleibt das Verhalten
+   * unveraendert.
+   */
+  onEvent?: (event: SseEvent) => void
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -146,20 +156,22 @@ export function connectServerEvents(options: ServerEventsOptions): () => void {
   const online = options.onlineTarget ?? (typeof window === 'undefined' ? null : window)
 
   const source = createSource(url)
-  const onEvent = (event: Event): void => {
+  const handleEvent = (event: Event): void => {
     const message = event as MessageEvent<string>
     const parsed = parseSseEvent(event.type, message.data, message.lastEventId)
     if (parsed === null) {
       return
     }
     invalidateForEvent(client, parsed.type, parsed.payload)
+    // Zusaetzlicher Empfaenger (T-153): derselbe Rahmen, dieselbe Verbindung.
+    options.onEvent?.(parsed)
   }
   // Jeder Ereignistyp wird als benannter Rahmen zugestellt; ein Rahmen ohne
   // `event`-Feld kommt als `message` und traegt den Typ in der Nutzlast.
   for (const type of SSE_EVENT_TYPES) {
-    source.addEventListener(type, onEvent)
+    source.addEventListener(type, handleEvent)
   }
-  source.addEventListener('message', onEvent)
+  source.addEventListener('message', handleEvent)
 
   const reload = (): void => {
     void client.invalidateQueries()
@@ -186,14 +198,20 @@ export function connectServerEvents(options: ServerEventsOptions): () => void {
  * `EventSource` (unbekannte Umgebung) ist der Hook ein No-op.
  *
  * @param url Adresse des Ereignisstroms; Standard {@link EVENTS_URL}.
+ * @param onEvent Optionaler Zusatzempfaenger je Ereignis (T-153); wird nach der
+ *   Invalidierung aufgerufen. Muss stabil sein (z. B. `useCallback`), sonst
+ *   baut der Effekt die Verbindung neu auf.
  */
-export function useServerEvents(url: string = EVENTS_URL): void {
+export function useServerEvents(
+  url: string = EVENTS_URL,
+  onEvent?: (event: SseEvent) => void,
+): void {
   const client = useQueryClient()
 
   useEffect(() => {
     if (typeof EventSource === 'undefined') {
       return
     }
-    return connectServerEvents({ client, url })
-  }, [client, url])
+    return connectServerEvents({ client, url, onEvent })
+  }, [client, url, onEvent])
 }

@@ -1,12 +1,13 @@
 /**
  * Zeile der Buchungsliste (F-BUC-04).
  *
- * Aufbau: Kontrollkaestchen (nur lokaler Auswahlzustand, keine Auswahlleiste -
- * die folgt in M6), Statusmarken (Vorgemerkt / Quelle), Gegenpartei halbfett,
- * Verwendungszweck einzeilig gekuerzt, Marker fuer Notiz/geprueft/abgestimmt
- * (geprueft und abgestimmt direkt umschaltbar, `RowMarkers`; Notiz nur Anzeige,
- * F-BUC-04), optional die Kontokennzeichnung (Gruppenansicht, F-BUC-05) und der
- * Betrag (nie gekuerzt, Vorzeichen und Farbe ueber `Amount`, F-DES-05).
+ * Aufbau: Kontrollkaestchen, verdrahtet mit der gemeinsamen Auswahl
+ * (`features/selection`, F-SEL-01), Statusmarken (Vorgemerkt / Quelle),
+ * Gegenpartei halbfett, Verwendungszweck einzeilig gekuerzt, Marker fuer
+ * Notiz/geprueft/abgestimmt (geprueft und abgestimmt direkt umschaltbar,
+ * `RowMarkers`; Notiz nur Anzeige, F-BUC-04), optional die Kontokennzeichnung
+ * (Gruppenansicht, F-BUC-05) und der Betrag (nie gekuerzt, Vorzeichen und Farbe
+ * ueber `Amount`, F-DES-05).
  *
  * Die Zeile ist im Touch-Modus mindestens 64 px hoch (F-MOB-03). Ein Klick auf
  * die Zeilenflaeche (nicht auf Kaestchen oder Marker) navigiert zur Detailroute.
@@ -16,6 +17,7 @@ import { Amount } from '../../components/ui/Amount'
 import { Badge } from '../../components/ui/Badge'
 import { Checkbox } from '../../components/ui/Checkbox'
 import type { TransactionRow as TransactionListRow } from '../../api/types'
+import { useSelection } from '../selection/useSelection'
 import { RowMarkers } from './RowMarkers'
 
 /** Deutsche Kurzbezeichnung der Herkunft (Quelle) einer Buchung (F-BUC-04). */
@@ -33,14 +35,13 @@ function originLabel(origin: string): string {
 
 export interface TransactionRowProps {
   row: TransactionListRow
-  selected: boolean
-  onSelectChange: (id: number, checked: boolean) => void
   onOpen: (row: TransactionListRow) => void
   /** Kontokennzeichnung in der Gruppenansicht (F-BUC-05); sonst `null`. */
   accountName?: string | null
 }
 
-export function TransactionRow({ row, selected, onSelectChange, onOpen, accountName = null }: TransactionRowProps) {
+export function TransactionRow({ row, onOpen, accountName = null }: TransactionRowProps) {
+  const { isSelected, toggle } = useSelection()
   const counterparty = row.counterparty ?? row.purpose ?? '—'
   return (
     <li
@@ -51,8 +52,8 @@ export function TransactionRow({ row, selected, onSelectChange, onOpen, accountN
       <span className="flex items-center">
         <Checkbox
           label="Buchung auswaehlen"
-          checked={selected}
-          onChange={(event) => onSelectChange(row.id, event.target.checked)}
+          checked={isSelected(row.id)}
+          onChange={(event) => toggle(row, event.target.checked)}
         />
       </span>
 

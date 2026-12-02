@@ -21,6 +21,8 @@ import type { GroupListResponse, GroupMember, TransactionListHead } from '../../
 import { Amount } from '../../components/ui/Amount'
 import { BankAvatar } from '../../components/ui/BankAvatar'
 import { cn } from '../../components/ui/focusRing'
+import { ReconciliationSummary } from '../reconciliation/ReconciliationSummary'
+import type { TransactionScope } from './useTransactionList'
 
 export interface TransactionsHeaderProps {
   head: TransactionListHead
@@ -68,6 +70,14 @@ export function TransactionsHeader({ head }: TransactionsHeaderProps) {
 
   const countLabel = head.account_count === 1 ? '1 Konto' : `${head.account_count} Konten`
 
+  // Der Kopf der Buchungsliste traegt nur den Bereich; die Kennzahlen der
+  // Abstimmung (F-ABS-03) holt der Abstimmungskopf selbst ueber denselben
+  // Bereich (die Liste teilt sich Konto und Gruppe, F-BUC-05).
+  const reconciliationScope: TransactionScope = {
+    kind: head.scope === 'group' ? 'group' : 'account',
+    id: head.id,
+  }
+
   return (
     <header
       data-testid="transactions-head"
@@ -103,6 +113,9 @@ export function TransactionsHeader({ head }: TransactionsHeaderProps) {
           Buchungen
         </button>
       </div>
+
+      {/* Abstimmungskopf je Konto und Gruppe (F-ABS-03). */}
+      <ReconciliationSummary scope={reconciliationScope} />
     </header>
   )
 }

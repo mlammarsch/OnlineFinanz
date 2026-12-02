@@ -21,12 +21,11 @@ gehoeren zu M7 und werden hier bewusst **nicht** geprueft.
 Der Netzwerk-/Konsolenwaechter der ``mobile_page``-Fixture meldet fremde Anfragen
 und Fehler als Testfehler; es gibt keinen echten Bankzugriff (D8, N-SEC-02).
 
-Hinweis zur Kontenliste: In diesem Stand ist ``routes/AccountsPane.tsx`` der
-T-136-Leerzustand (Startseite ohne Konten) bzw. dessen Platzhalter; die
-Kontokarten der Kontenliste folgen mit T-127 und sind nicht Teil dieses Branches.
-Der Schritt "Konto antippen" tippt deshalb die Kontokarte nur an, wenn sie
-vorliegt, und oeffnet sonst die Kontoroute direkt. Sobald T-127 gemergt ist,
-laeuft derselbe Test ohne Aenderung ueber den Tipp-Schritt.
+Hinweis zum Zeitraum: Der Demo-Bestand liegt 2024 und faellt aus dem seit M6
+gueltigen Standardzeitraum (365 Tage, F-SUC-04); die Kontoroute wird daher mit
+``?period=all`` geoeffnet, damit die Buchungsliste Eintraege zeigt. Die
+Kontokarte (T-127) ist im Kontenbereich vorhanden und wird in
+``tests/e2e/test_accounts_pane.py`` geprueft.
 """
 
 from __future__ import annotations
@@ -49,21 +48,21 @@ EDGE_ZONE_MAX = 24
 SHEET_DISMISS_PX = 120
 
 
-def _open_account(page: Page, base_url: str, account_id: int) -> bool:
-    """Konto -> Buchungen: Kontokarte antippen, sonst die Kontoroute oeffnen.
+def _account_url(account_id: int) -> re.Pattern[str]:
+    """Erwartete Kontoroute; der Zeitraum-Parameter ist zulaessig (F-SUC-04)."""
 
-    Gibt zurueck, ob der Schritt per Tippen erfolgte (Kontokarte vorhanden).
+    return re.compile(rf"/konten/{account_id}(\?.*)?$")
+
+
+def _open_account(page: Page, base_url: str, account_id: int) -> None:
+    """Oeffnet die Buchungsliste eines Kontos und wartet auf den Kopf (F-BUC-01).
+
+    Der Demo-Bestand liegt 2024 und faellt aus dem Standardzeitraum (365 Tage,
+    F-SUC-04); die Liste wird daher mit ``?period=all`` geoeffnet.
     """
 
-    pane = page.get_by_role("region", name="Konten")
-    card = pane.locator('a[href^="/konten/"]')
-    tapped = card.count() > 0
-    if tapped:
-        card.first.click()
-    else:
-        page.goto(f"{base_url}/konten/{account_id}", wait_until="load")
+    page.goto(f"{base_url}/konten/{account_id}?period=all", wait_until="load")
     expect(page.get_by_test_id("transactions-head")).to_be_visible()
-    return tapped
 
 
 def _open_first_detail(page: Page) -> None:
@@ -142,10 +141,7 @@ def test_tippen_konto_buchungen_details_f_mob_05(e2e_server, mobile_page: Page, 
     """Konto -> Buchungen -> Details ist ein Stapel; Zurueck geht per Schaltflaeche (F-MOB-05)."""
 
     account_id = demo_data[0]
-    mobile_page.goto(e2e_server.base_url, wait_until="load")
-    tapped = _open_account(mobile_page, e2e_server.base_url, account_id)
-    if tapped:
-        expect(mobile_page).to_have_url(re.compile(rf"/konten/{account_id}$"))
+    _open_account(mobile_page, e2e_server.base_url, account_id)
 
     _open_first_detail(mobile_page)
     expect(mobile_page).to_have_url(_detail_url(account_id))
@@ -153,7 +149,7 @@ def test_tippen_konto_buchungen_details_f_mob_05(e2e_server, mobile_page: Page, 
     back = mobile_page.get_by_test_id("stack-back")
     expect(back).to_be_visible()
     back.click()
-    expect(mobile_page).to_have_url(re.compile(rf"/konten/{account_id}$"))
+    expect(mobile_page).to_have_url(_account_url(account_id))
 
 
 def test_zurueck_per_randwisch_f_mob_05(e2e_server, mobile_page: Page, demo_data: list[int]) -> None:
@@ -165,7 +161,7 @@ def test_zurueck_per_randwisch_f_mob_05(e2e_server, mobile_page: Page, demo_data
     expect(mobile_page).to_have_url(_detail_url(account_id))
 
     _edge_swipe(mobile_page, start_x=8, end_x=220)
-    expect(mobile_page).to_have_url(re.compile(rf"/konten/{account_id}$"))
+    expect(mobile_page).to_have_url(_account_url(account_id))
 
 
 def test_zurueck_per_geraetetaste_f_mob_05(e2e_server, mobile_page: Page, demo_data: list[int]) -> None:
@@ -177,7 +173,7 @@ def test_zurueck_per_geraetetaste_f_mob_05(e2e_server, mobile_page: Page, demo_d
     expect(mobile_page).to_have_url(_detail_url(account_id))
 
     mobile_page.go_back()
-    expect(mobile_page).to_have_url(re.compile(rf"/konten/{account_id}$"))
+    expect(mobile_page).to_have_url(_account_url(account_id))
 
 
 def test_bottom_sheet_oeffnen_und_wisch_schliessen_f_mob_06(

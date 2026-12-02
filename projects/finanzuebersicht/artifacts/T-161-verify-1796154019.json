@@ -1,0 +1,47 @@
+{
+  "task": "T-161",
+  "ts": "2026-12-01T19:40:19Z",
+  "ok": false,
+  "results": [
+    {
+      "cmd": "python scripts/validate.py m3",
+      "exit": 0,
+      "out": "# validate.py m3\n\n[OK] m0: Pflichtdateien - 18 Dateien vorhanden\n[OK] m0: Skill-Frontmatter - gueltig (description 458 Zeichen)\n[OK] m0: AGENTS.md Pflichtabschnitte - alle Pflichtabschnitte vorhanden\n[OK] m0: settings.json Rechte - Allow- und Deny-Regeln vollstaendig\n[OK] m0: plan.md Milestones - plan.md enthaelt M0 bis M10\n[OK] m0: Git-Repo - Git-Repo vorhanden, .gitignore vollstaendig\n[OK] m0: hx.py status - hx.py status Exit 0\n[OK] m1: lint (ruff) - All checks passed!; 266 files already formatted; alle type: ignore begruendet\n[OK] m1: types (mypy) - Success: no issues found in 105 source files\n[OK] m1: unit (pytest) - 1693 gesammelt; gruen (4 parallele Gruppen)\n[OK] m1: smoke (pytest) - 1 passed, 17 deselected, 1 warning in 0.78s\n[OK] m2: Roundtrip Datei-Import/-Export (JSON v1+Mehrkonto, CSV-Vorlage, Schema-Versionen; 0 neue bei Re-Import) - ROUNDTRIP_OK fixture=5 mehrkonto_reimport=5 mehrkonto_frisch=5 csv=2 schema=1\n[OK] m3: FinTS Read-only-Guard (keine schreibenden Operationen) - FINTS_READONLY_OK dateien=105 verbotene_namen=14\n[OK] m3: integration (pytest, mind. 1 gesammelter Test) - 17 gesammelt; 17 passed, 1 deselected, 1 warning in 2.30s\n\nErgebnis: bestanden\n"
+    },
+    {
+      "cmd": "python scripts/validate.py roundtrip",
+      "exit": 0,
+      "out": "# validate.py roundtrip\n\n[OK] roundtrip: Roundtrip Datei-Import/-Export (JSON v1+Mehrkonto, CSV-Vorlage, Schema-Versionen; 0 neue bei Re-Import) - ROUNDTRIP_OK fixture=5 mehrkonto_reimport=5 mehrkonto_frisch=5 csv=2 schema=1\n\nErgebnis: bestanden\n"
+    },
+    {
+      "cmd": "python scripts/validate.py perf",
+      "exit": 1,
+      "out": "# validate.py perf\n\n[FEHLER] perf: Performance 100.000 Buchungen (N-PERF-01, F-BUC-06) - Exit 1: 4 failed, 3 passed, 1 warning in 50.48s\n\nErgebnis: 1 Pruefung(en) fehlgeschlagen\n"
+    },
+    {
+      "cmd": "python scripts/validate.py concurrency",
+      "exit": 0,
+      "out": "# validate.py concurrency\n\n[OK] concurrency: Nebenlaeufigkeit Datei-SQLite, 3x gruen (F-CON-01..05, N-DB-04) - 3 Laeufe gruen (11 passed, 1 warning in 7.50s)\n\nErgebnis: bestanden\n"
+    },
+    {
+      "cmd": "python scripts/validate.py api-e2e",
+      "exit": 0,
+      "out": "# validate.py api-e2e\n\n[OK] api-e2e: API-E2E gegen echten Uvicorn mit Fake-FinTS, 3x gruen unter 3 Minuten (T-106) - 2 gesammelt; 3 Laeufe gruen in 76.8s (2 passed, 1 warning in 21.31s)\n\nErgebnis: bestanden\n"
+    },
+    {
+      "cmd": "python scripts/validate.py frontend",
+      "exit": 0,
+      "out": "# validate.py frontend\n\n[OK] frontend: Frontend lint/typecheck/test/build (Vite, React, TS, Tailwind v4, Vitest, T-116) - node_modules vorhanden, npm ci uebersprungen; lint, typecheck, test, build bestanden\n\nErgebnis: bestanden\n"
+    },
+    {
+      "cmd": "python scripts/validate.py e2e",
+      "exit": 0,
+      "out": "# validate.py e2e\n\n[OK] e2e: Browser-E2E pytest-playwright/Chromium, Desktop und Mobil (D7, F-UI-01, F-MOB-15, T-122) - 71 gesammelt; Desktop und Mobil gruen (1 Warmlauf + 5 parallele Gruppen)\n\nErgebnis: bestanden\n"
+    },
+    {
+      "cmd": "python scripts/validate.py e2e-m6",
+      "exit": 0,
+      "out": "# validate.py e2e-m6\n\n[OK] e2e-m6: Browser-E2E M6 unter tests/e2e/m6 (D7, T-142) - 76 gesammelt; M6 gruen (1 Warmlauf + 5 parallele Gruppen)\n\nErgebnis: bestanden\n"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+﻿
+> finanzuebersicht-frontend@0.0.0 test
+> vitest run
+
+
+ RUN  v5.1.2 C:/00_mldata/programming/OnlineFinanz/frontend
+
+
+ Test Files  16 passed (16)
+      Tests  121 passed (121)
+   Start at  22:13:33
+   Duration  1.09s (import 72%, transform 16%, tests 6%, worker 6%)
+

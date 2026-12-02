@@ -1,0 +1,19 @@
+﻿# validate.py m3
+
+[OK] m0: Pflichtdateien - 18 Dateien vorhanden
+[OK] m0: Skill-Frontmatter - gueltig (description 458 Zeichen)
+[OK] m0: AGENTS.md Pflichtabschnitte - alle Pflichtabschnitte vorhanden
+[OK] m0: settings.json Rechte - Allow- und Deny-Regeln vollstaendig
+[OK] m0: plan.md Milestones - plan.md enthaelt M0 bis M10
+[OK] m0: Git-Repo - Git-Repo vorhanden, .gitignore vollstaendig
+[OK] m0: hx.py status - hx.py status Exit 0
+[OK] m1: lint (ruff) - All checks passed!; 266 files already formatted; alle type: ignore begruendet
+[OK] m1: types (mypy) - Success: no issues found in 105 source files
+[OK] m1: unit (pytest) - 1693 gesammelt; gruen (4 parallele Gruppen)
+[OK] m1: smoke (pytest) - 1 passed, 17 deselected, 1 warning in 0.59s
+[OK] m2: Roundtrip Datei-Import/-Export (JSON v1+Mehrkonto, CSV-Vorlage, Schema-Versionen; 0 neue bei Re-Import) - ROUNDTRIP_OK fixture=5 mehrkonto_reimport=5 mehrkonto_frisch=5 csv=2 schema=1
+[OK] m3: FinTS Read-only-Guard (keine schreibenden Operationen) - FINTS_READONLY_OK dateien=105 verbotene_namen=14
+[OK] m3: integration (pytest, mind. 1 gesammelter Test) - 17 gesammelt; 17 passed, 1 deselected, 1 warning in 2.26s
+
+Ergebnis: bestanden
+

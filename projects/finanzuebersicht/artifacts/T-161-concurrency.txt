@@ -1,0 +1,6 @@
+﻿# validate.py concurrency
+
+[OK] concurrency: Nebenlaeufigkeit Datei-SQLite, 3x gruen (F-CON-01..05, N-DB-04) - 3 Laeufe gruen (11 passed, 1 warning in 8.10s)
+
+Ergebnis: bestanden
+

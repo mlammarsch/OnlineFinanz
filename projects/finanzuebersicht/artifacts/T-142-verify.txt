@@ -1,0 +1,32 @@
+T-142 Verifikationsplan (Exit 0 je Befehl)
+==========================================
+
+$ uv run pytest tests/unit/test_validate_stage_m6.py -q
+.......                                                                  [100%]
+7 passed, 1 warning in 0.19s
+
+$ uv run ruff check backend tests scripts
+All checks passed!
+
+$ uv run ruff format --check backend tests scripts
+249 files already formatted
+
+$ python scripts/validate.py e2e-m6
+# validate.py e2e-m6
+[OK] e2e-m6: Browser-E2E M6 unter tests/e2e/m6 (D7, T-142) - 4 gesammelt; M6 gruen (1 Warmlauf + 0 parallele Gruppen)
+Ergebnis: bestanden
+
+
+Zusatz (Regression, nicht Teil des Plans)
+========================================
+
+$ uv run pytest tests/unit -q
+1684 passed, 1 skipped, 1 deselected, 1 warning in 231.47s
+
+$ python scripts/validate.py e2e
+# validate.py e2e
+[OK] e2e: Browser-E2E pytest-playwright/Chromium, Desktop und Mobil (D7, F-UI-01, F-MOB-15, T-122) - 71 gesammelt; Desktop und Mobil gruen (1 Warmlauf + 3 parallele Gruppen)
+Ergebnis: bestanden
+
+$ uv run pytest tests/unit/test_fints_fake.py -q
+48 passed (gemeinsam mit test_validate_stage_m6.py)

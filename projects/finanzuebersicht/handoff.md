@@ -2,6 +2,397 @@
 
 ## Next actions
 
+- **T-158 abgeschlossen (M6 Welle 6, Import-Assistent III: Vorschau je Zeile,
+  Wiederherstellung, Import und Protokoll; F-IMP-06/07, F-DUP-02, F-EXP-06;
+  Risiko low).** Claim per `python hx.py task-set finanzuebersicht T-158 running`.
+  Neu `frontend/src/features/import/StepResult.tsx` (`POST /api/import/execute`:
+  Laufstatus, Zaehler neu/uebersprungen/Verdacht/fehlerhaft, Fehlerzeilen,
+  "Fertig" schliesst). Gefuellt `StepPreview.tsx`: Zeilenstatus neu / bereits
+  vorhanden / Verdachtsdublette mit Zaehlern, Filter nach Status,
+  Virtualisierung ab 40 Zeilen (`@tanstack/react-virtual`); Wiederherstellungs-
+  option nur wenn die Datei Notiz/Kennzeichen/externe Referenz traegt, Standard
+  aus (F-IMP-07); Verdachtsdubletten nur Hinweis (Aufloesung M7). Geaendert
+  (T-155-Dateien, nur Verdrahtung): `useImportWizard.ts` (nimmt `accountId`;
+  Vorschau-/Lauf-Zustand, `token`, `loadPreview`, `executeImport`,
+  `restoreAvailable`/`restoreExisting`, `fileCarriesRestoreValues`; nach dem Lauf
+  Invalidierung von Buchungen/Konten/Gruppen/Abstimmung ueber die geteilte
+  `queryClient`-Instanz) und `ImportWizard.tsx` (Weiter laedt die Vorschau;
+  bindet `StepPreview`/`StepResult`). `api/types.ts`/`keys.ts`,
+  `package.json`/Lockfile, Backend und T-157-Dateien unangetastet. Neu
+  `tests/e2e/m6/test_import_preview.py` (4 Tests: neue CSV - Vorschau/Zaehler/
+  Import/neu geladene Liste; Wiederholung 0 neu + Filter; eigenes JSON mit
+  Wiederherstellung setzt vorhandene Kennzeichen; CSV-Roundtrip Export
+  (Standardprofil) -> Re-Import 0 neu). **Verifikation** (Plan, beide Exit 0):
+  `python scripts/validate.py frontend` und
+  `uv run pytest tests/e2e/m6/test_import_preview.py -m e2e -q` = **4 passed**.
+  Evidenz `artifacts/T-158-build.md`, `T-158-frontend.txt`, `T-158-e2e.txt`.
+  **Hinweis geteilter Baum:** nur T-158-Dateien gestaged/committet, `handoff.md`/
+  `improve.md` bleiben uncommitted (Fremd-Hunks). **Improve-Eintraege:**
+  Standardvorlagen nicht im App-Start geseedet; Wiederherstellbarkeit faktisch
+  nur beim eigenen JSON; Token-Ablauf weiterhin nicht per E2E belegt.
+
+- **T-156 abgeschlossen (M6 Welle 6, Import-Assistent II: Zuordnung und Vorlagen;
+  F-IMP-03/05, F-CON-02; Risiko low).** Claim per
+  `python hx.py task-set finanzuebersicht T-156 running`. Neu
+  `frontend/src/features/import/`: `mappingModel.ts` (reines Modell: `TARGET_FIELDS`
+  identisch zum Server **ohne Kategorie-Zielfeld**; `validateMapping` Pflicht
+  Buchungstag/Betrag; `toMappingRequest` Einzelbetrag + Soll/Haben + `invert_sign`;
+  `mappingFromTemplate`; `sourceOptions` Kopfzeile bzw. `spalte_N`; `describeMapping`;
+  fremdes JSON Punkt-Pfade unveraendert) mit `mappingModel.test.ts` (19 Tests),
+  `StepMapping.tsx` (Zuordnung je Zielfeld mit Datalist-Vorschlaegen, Betragsmodus
+  eine/Soll-Haben, Vorzeichenumkehr, Pflichtfeldhinweis), `TemplatePicker.tsx`
+  (Vorlagen GET `?account_id=`, Anwenden, "Als Vorlage speichern" POST,
+  "Vorlage aktualisieren" PATCH mit `version`; 409 -> bestehender `ConflictDialog`
+  mit beiden Staenden). Geaendert (T-155-Dateien, nur Verdrahtung):
+  `useImportWizard.ts` (Zuordnungszustand `mapping`/`mappingValid`, `setMapping`,
+  `applyTemplate`, Reset) und `ImportWizard.tsx` (reicht die Zuordnung an
+  `StepMapping`; "Weiter" erst bei gueltiger Zuordnung). `api/types.ts`/`keys.ts`,
+  `package.json`/Lockfile, T-157-Dateien, `menuEntries.ts`, `providers.tsx` und
+  Backend unangetastet. Neu `tests/e2e/m6/test_import_mapping.py` (3 Tests: manuelle
+  Zuordnung mit Pflichtfeld-Gate, Soll/Haben + Vorzeichenumkehr, Vorlage
+  speichern/vorschlagen/anwenden). **Verifikation** (Plan, Exit 0):
+  `python scripts/validate.py frontend` (lint/typecheck/Vitest 22 Dateien/190 Tests/
+  build) und `uv run pytest tests/e2e/m6/test_import_mapping.py -m e2e -q` =
+  **3 passed**. Evidenz `artifacts/T-156-build.md`, `T-156-frontend.txt`,
+  `T-156-vitest.txt`, `T-156-e2e.txt`. **Hinweis geteilter Baum:** paralleler
+  T-157-Builder im selben Arbeitsbaum; nur eigene Import-Dateien + E2E gestaged/
+  committet, `handoff.md` bleibt uncommitted (Fremd-Hunks). **Offen:** der
+  Vorlagen-Update-Konflikt (409) ist ueber die bestehende `ConflictDialog`-Naht
+  umgesetzt, aber nicht per E2E belegt (die E2E prueft Speichern/Vorschlagen/
+  Anwenden).
+
+- **T-157 abgeschlossen (M6 Welle 6, externe Referenz pflegen und Konfliktdialog
+  fuer Notiz/Referenz; F-ABS-05, F-CON-01/02; Risiko medium).** Claim per
+  `python hx.py task-set finanzuebersicht T-157 running`. Neu:
+  `frontend/src/features/detail/ExternalRefEditor.tsx` (Referenz bearbeitbar:
+  `PUT /api/transactions/{id}/external-ref` mit Pflicht-Version; leerer Entwurf
+  loescht die Referenz auf `null`; 255-Zeichen-Grenze; bei 409 der T-146-
+  `ConflictDialog` aus `NoteEditor`/`ExternalRefEditor`), `NoteEditor.tsx`
+  (zwei Aktionen: **Ersetzen** mit Versionspruefung und Konfliktdialog statt
+  M5-Toast, **Anhaengen** atomar ohne Version, F-CON-01). Geaendert:
+  `features/detail/TransactionDetail.tsx` (externe Referenz von Anzeige auf
+  Editor umgestellt; der read-only-Feldwert entfiel), `features/transactions/
+  mutations.ts` (neu `useSetExternalRef`, `useAppendNote`, `conflictDetail`;
+  `onConflict(error)` traegt den 409 an die Fachkomponente; lokaler
+  `ExternalRefRequest`, weil `api/types.ts` unangetastet bleibt). Die Version
+  wird beim **ersten Tastendruck** gepinnt, damit ein zwischenzeitlicher
+  Fremdstand (auch per SSE) deterministisch 409 liefert statt still
+  ueberschrieben zu werden. `api/types.ts`/`keys.ts`, `package.json`/Lockfile
+  und Backend unangetastet; keine T-156-Datei beruehrt. Neu
+  `tests/e2e/m6/test_detail_conflict.py` (5 Tests: Referenz setzen + Suche,
+  Referenz leeren -> `null`, Notiz anhaengen atomar, und der Notizkonflikt in
+  **zwei Kontexten** mit beiden Wahlmoeglichkeiten "Meinen Stand uebernehmen"
+  und "Aktuellen Stand behalten"). **Off-DoD-Integration:** der M5-Konflikttest
+  `tests/e2e/test_detail_pane.py::test_konflikt_409_...` musste an den neuen
+  Dialog angepasst werden (der modale Dialog blockiert den zweiten
+  Speichern-Klick); Datei ist isolierbar und mitcommittet. **Verifikation**
+  (Plan, Exit 0): `python scripts/validate.py frontend` (lint/typecheck/Vitest/
+  build) und `uv run pytest tests/e2e/m6/test_detail_conflict.py -m e2e -q` =
+  **5 passed**; Zusatz `uv run pytest tests/e2e/test_detail_pane.py -m e2e -q` =
+  **6 passed**. Evidenz `artifacts/T-157-frontend.txt`, `T-157-e2e.txt`,
+  `T-157-e2e-m5.txt`. Nur isolierbare T-157-Dateien gestaged; `handoff.md`/
+  `improve.md`/`status.md`/`queues.md` tragen fremde Welle-Hunks und bleiben
+  uncommittet (Koordinator integriert). **Improve-Eintrag:** Off-DoD-M5-Test,
+  Versions-Pinning beim Bearbeitungsbeginn.
+
+- **T-154 abgeschlossen (M6 Welle 5, Auswahl-Detail und Batch-Aktionen mit
+  Ergebnis je Buchung; F-DET-02, F-SEL-03, F-ABS-02, F-CON-02/03, F-MOB-06;
+  Risiko medium).** Claim per `python hx.py task-set finanzuebersicht T-154 running`.
+  Neu `frontend/src/features/selection/`: `batchResult.ts` (reine Logik:
+  Blockbildung bis `MAX_BATCH_SIZE`=1000 = Server-Standard `api_max_batch_size`,
+  Anfragekoerper je Block, Zusammenfassung je Buchung, Klartext,
+  Wiederholungsversionen) mit `batchResult.test.ts` (12 Tests), `useBatch.ts`
+  (Batch in Bloecken an `POST /api/transactions/batch`; `note_set` mit
+  Auswahl-Versionen, `checked`/`reconciled`/`note_append` ohne; Konflikte/Fehler
+  brechen nichts ab; Neuladen von Buchungs-/Such-/Abstimmungs-/Kontoabfragen;
+  `retry` auf den aktuellen Stand), `BatchActions.tsx` (F-SEL-03-Aktionen: Notiz
+  setzen/anhaengen, geprueft/ungeprueft, abgestimmt/nicht abgestimmt, Exportieren
+  ueber den T-152-`ExportDialog` mit `scope=selection`, Markdown kopieren;
+  Ergebnisanzeige mit Klartext + "Erneut auf aktuellen Stand anwenden"),
+  `SelectionDetail.tsx` ("Auswahl (n)", Summe gross; Desktop rendert
+  `BatchActions`, Touch nur Hinweis auf die Leiste). Geaendert (DoD-Integration,
+  geteilter Baum): `routes/DetailPane.tsx` zeigt `SelectionDetail`, solange die
+  Auswahl nicht leer ist und keine Einzelbuchung/kein Auftrag offen; der
+  `SelectionProvider` wandert von `routes/TransactionsPane.tsx` in die Shell
+  (`app/router.tsx`) und leitet Bereich/Betriebsart selbst ab; `SelectionBar.tsx`
+  traegt im Touch-Modus den Ausloeser "Aktionen" fuer das Bottom-Sheet (F-MOB-06).
+  `api/types.ts`/`keys.ts`, `package.json`/Lockfile und die T-153-Dateien
+  unangetastet; keine neue Backend-Logik. Neu `tests/e2e/m6/test_batch_actions.py`
+  (6 Browser-Tests mit Requirement-IDs: Auswahl 3 -> geprueft + Notiz anhaengen;
+  Konflikt bei `note_set` nach API-Versionserhoehung mit Wiederholung; Markdown
+  kopieren; Export `scope=selection`; vorgemerkt -> Fehler mit Klartext; Touch
+  als Bottom-Sheet). **Verifikation** (Plan, Exit 0):
+  `python scripts/validate.py frontend` (lint/typecheck/Vitest/build) und
+  `uv run pytest tests/e2e/m6/test_batch_actions.py -m e2e -q` = **6 passed**;
+  Zusatz `uv run pytest tests/e2e/m6 -m e2e -q` = **51 passed** (keine Regression
+  durch die Provider-Verlagerung). Evidenz `artifacts/T-154-build.md`,
+  `T-154-frontend.txt`, `T-154-e2e.txt`, `T-154-vitest.txt` und
+  `T-154-verify-1796071487.json` (von `task-done`). **Hinweis geteilter Baum:**
+  kein Commit (die gesamte M6-Welle T-142..T-155 ist uncommittet; `router.tsx`,
+  `TransactionsPane.tsx`, `SelectionProvider.tsx`, `SelectionBar.tsx`,
+  `DetailPane.tsx` tragen fremde Welle-Hunks - Koordinator integriert).
+  **Improve-Eintraege:** Batch-Groesse als Frontend-Konstante (kein Endpunkt),
+  Auswahlversionen nach erfolgreichem Batch, Provider-Verlagerung im geteilten
+  Baum.
+
+- **T-155 abgeschlossen (M6 Welle 5, Import-Assistent I: Datei waehlen,
+  Formaterkennung mit Korrektur, eigenes JSON ohne Zuordnung; F-IMP-01/02/04,
+  Risiko low).** Claim per `python hx.py task-set finanzuebersicht T-155 running`.
+  Neu `frontend/src/features/import/`: `wizardModel.ts` (reine Schrittfolge je
+  Art - eigenes JSON ueberspringt die Zuordnung, F-IMP-04 -,
+  `effectiveCorrection`/`correctionQueryParams`/`rawPreviewRows`) mit
+  `wizardModel.test.ts` (12 Tests), `useImportWizard.ts` (Zustandsmaschine;
+  `POST /api/import/detect` mit den rohen Bytes als Koerper - nicht JSON, daher
+  direkt `fetch` - und Korrekturen als Abfrageparameter; erneutes `detect` bei
+  Korrektur; abgelaufener Token -> Klartext + neuer Upload), `StepDetect.tsx`
+  (erkannte Art, Korrekturfelder Kodierung/Trennzeichen/Dezimal/Datum/Kopfzeile/
+  Vorspann, Rohvorschau der ersten Zeilen), `StepMapping.tsx`/`StepPreview.tsx`
+  als Einschub-Platzhalter (T-156/T-158) sowie `ImportWizard.tsx`/`StepFile.tsx`
+  (Schrittleiste Datei -> Erkennung -> Zuordnung -> Vorschau -> Import).
+  Geaendert: `features/toolbar/menuEntries.ts` (Menuezeile "Datei importieren"
+  nur Kontoansicht) und `features/empty/EmptyTransactions.tsx` (Leerzustand-Aktion
+  fuer ein Konto). `api/types.ts`/`keys.ts`, `package.json`/Lockfile unangetastet;
+  T-153-`TanDialog`/T-154 unangetastet. Neu `tests/e2e/m6/test_import_detect.py`
+  (3 Tests: CSV Semikolon Windows-1252 erkannt samt Werten/Rohvorschau, Korrektur
+  Trennzeichen loest erneutes `detect` aus, eigenes JSON springt zur Vorschau).
+  **Verifikation** (Plan, Exit 0): `python scripts/validate.py frontend` (lint,
+  typecheck, Vitest, build) und `uv run pytest tests/e2e/m6/test_import_detect.py
+  -m e2e -q` = **3 passed**. Vor diesem Task war der planweite Frontend-Block rot
+  allein durch die unfertige T-155-`ImportWizard.tsx` (fehlende Nachbarmodule);
+  mit den neuen Modulen grün. Commit `bf6de12` (14 Dateien). Evidenz
+  `artifacts/T-155-build.md`, `T-155-frontend.txt`, `T-155-e2e.txt`,
+  `T-155-verify-1796070028.json` (von `task-done`). **Befund:** Token-Ablauf im
+  Assistenten derzeit nicht per E2E belegbar (die Korrektur laedt neu hoch); als
+  Improve-Eintrag notiert. **Hinweis geteilter Baum:** `menuEntries.ts`/
+  `EmptyTransactions.tsx` sind T-155-DoD-Dateien und tragen abgeschlossene
+  Fremd-Hunks (T-151/T-152); nur T-155-Dateien gestaged/committet.
+
+- **T-153 abgeschlossen (M6 Welle 5, app-weiter TAN-Dialog; F-SYN-04/10, N-SEC-02,
+  F-MOB-02, D3; Risiko medium).** Claim per
+  `task-set finanzuebersicht T-153 running`. Neu: `frontend/src/features/sync/TanDialog.tsx`
+  (`TanPromptProvider` als Context-Provider + `TanDialog`: title "TAN erforderlich"/"In der App
+  bestaetigen", Challenge-Text, TAN-Feld `inputmode=numeric`/`autocomplete=one-time-code`, Senden;
+  App-Freigabe mit Fortschrittsbalken (approval_polls); "Abbrechen"; Restzeit bis 5 Minuten /
+  Fristhinweis; Touch ueber den T-146-`Dialog` bildschirmfuellend; nur Design-Tokens),
+  `frontend/src/features/sync/useTanPrompt.ts` (Controller `useTanPromptController`, Context,
+  `useTanPrompt`, reine Helfer `formatRemaining`/`tanOutcomeText`/`isTanAwaitingStatus`/
+  `jobIdFromPayload`/`tanErrorMessage`, Konstanten `TAN_TIMEOUT_MS`=5 min / `TAN_CONFLICT_HINT`).
+  Die TAN liegt nur im unkontrollierten Eingabefeld des Dialogs und wird beim Absenden/Schliessen
+  geleert - nie in URL, `localStorage`, Query-Cache oder Ereignis (N-SEC-02). Geaendert:
+  `frontend/src/app/providers.tsx` (Provider-Kette `QueryClientProvider > ThemeProvider >
+  ToastProvider > TanPromptProvider > ServerEventsBridge + children + TanDialog`), 
+  `frontend/src/hooks/useServerEvents.ts` (additiver optionaler Empfaenger `onEvent`; **eine**
+  Ereignisverbindung, keine zweite `EventSource`, F-UI-07). Ablauf: `sync.tan_required` oeffnet den
+  Dialog in jeder Sitzung, Challenge/Art immer per `GET /api/sync/jobs/{id}` (nie aus dem Ereignis);
+  `tan_kind=text` sendet `POST /tan`, `tan_kind=app` treibt per periodischem `POST /approve-poll`
+  voran; `sync.tan_answered` bzw. Status != `wartet_auf_tan` schliesst den Dialog; 409 ->
+  Klartext-Hinweis "Bereits in einer anderen Sitzung beantwortet."; nach Abbruch/Timeout Hinweis
+  mit Status und gespeicherten Konten (F-SYN-10). **Wichtiger Fund:** die `sync.status`-Nutzlast
+  traegt den internen englischen Zustand (`awaiting_tan`), nicht den deutschen API-Status - der
+  Dialog entscheidet daher ueber den per GET geladenen Jobstatus (`isSyncJobActive`). Neu
+  `tests/e2e/m6/test_tan_dialog.py` (3 Tests, Fake-FinTS D8: `sync_tan` Kontext A antwortet,
+  Kontext B schliesst + Feldattribute + kein Leck in URL/localStorage + genau eine
+  `/api/events`-Verbindung; `app_tan` Freigabe mit Fortschritt ohne TAN-Feld; `sync_tan` Abbruch ->
+  `abgebrochen` + Klartext "keine"). Vitest `useTanPrompt.test.ts` (11 Tests). **Befund/Off-DoD:**
+  `script_app_tan` in `tests/fixtures/fints_fake.py` traegt jetzt das gueltige Sync-Konto
+  (`_sync_clean_account`, IBAN DE41...), weil der Anlage-Assistent die IBAN prueft (F-KTO-04) und
+  `app_tan` zuvor die ungueltige IBAN DE00... fuehrte (das App-Freigabe-Skript war sonst als E2E
+  unbrauchbar). **Verifikation** (Plan, beide Exit 0): `python scripts/validate.py frontend` =
+  bestanden (lint, typecheck, Vitest 159 Tests, build) und `uv run pytest
+  tests/e2e/m6/test_tan_dialog.py -m e2e -q` = **3 passed**; `task-done` gruen (Evidenz
+  `artifacts/T-153-verify-1796070457.json`). **Commit `3aeb11e`** (11 isolierbare T-153-Dateien).
+  **Nicht committet (nicht isolierbar, tragen fremde Wellen-Hunks; Koordinator integriert):**
+  `frontend/src/app/providers.tsx` (globale Einhaengung; enthaelt den T-146-`ToastProvider`) und
+  `tests/fixtures/fints_fake.py` (script_app_tan mit gueltiger IBAN; enthaelt T-142/T-151-Hunks).
+  **Improve-Eintraege:** SSE-Statusvokabel (Nutzlast vs. GET), Fixture-IBAN fuer App-Freigabe,
+  Verifikation an fremdem Zwischenstand.
+
+- **T-151 abgeschlossen (M6 Welle 4, Sync-Anstoss: Batch-/Einzel-Sync, PIN-Abfrage,
+  Jobstatus, Klartext-Ergebnis; F-SYN-01/02/05/07/08/11; Risiko medium).** Claim per
+  `python hx.py task-set finanzuebersicht T-151 running`. Neu `frontend/src/features/sync/`:
+  `syncModel.ts` (reine Helfer: `bankAccessNeedsPin`, `isSyncJobActive`, `syncStatusLabel`,
+  `syncJobText`/`syncJobTone` mit Klartext aus `account_results[].message`, F-SYN-05/07),
+  `useSyncJobs.ts` (`useBankAccesses` T-144; `startBatchSyncRequest` POST `/api/sync` mit
+  `bank_access_id`; `startAccountSyncRequest` POST `/api/accounts/{id}/sync`; `useSyncJobs`
+  fragt Jobs per `GET /api/sync/jobs/{id}` ab, solange aktiv; `useStartAccountSync` fuer den
+  Einzel-Sync mit Toast), `SyncButton.tsx` (Kontenkopf-Symbol startet den Batch: je Zugang ein
+  Aufruf; bei `store_pin=false` vorher der PIN-Dialog; Abschluss-Toast + Invalidierung von
+  `accounts`/`transactions`/`standingOrders`/`reconciliation`), `PinDialog.tsx`
+  (`type=password`, `autocomplete=off`, PIN nur im Komponenten-Zustand, beim Senden/Schliessen
+  geleert, F-SYN-08/N-SEC-02), `SyncStatus.tsx` (Fortschrittsbalken/Pulsieren je laufendem Job
+  mit Kontonamen, F-DES-08). Geaendert: `features/accounts/AccountsHeader.tsx` (traegt
+  `SyncButton`), `features/empty/EmptyTransactions.tsx` (Aktion "Jetzt synchronisieren" fuer
+  FinTS-Konten, F-SYN-02), `features/toolbar/menuEntries.ts` (Registry-Zeile "Jetzt
+  synchronisieren" auf Kontoroute; nur der eigene Hunk, T-152-fremde Zeilen unberuehrt).
+  `api/types.ts`/`keys.ts` unangetastet (nur T-145). Neuer E2E `tests/e2e/m6/test_sync_start.py`
+  (4 Tests: Batch aktualisiert Saldo+Liste, PIN-Dialog+kein Leck in URL/localStorage,
+  Bankfehler-Klartext 9000, Doppelstart = derselbe Job F-SYN-11). **Befund/Off-DoD:** zwei
+  additive Fake-Skripte `sync_happy`/`sync_error` in `tests/fixtures/fints_fake.py` - der
+  Anlage-Assistent prueft die IBAN (F-KTO-04) und die Sync-E2E muss ohne TAN-Dialog (T-153)
+  laufen; `sync_tan` wartet auf TAN. **Verifikation** (Plan, Exit 0):
+  `python scripts/validate.py frontend` (lint/typecheck/Vitest/build) und
+  `uv run pytest tests/e2e/m6/test_sync_start.py -m e2e -q` = **4 passed**. Evidenz
+  `artifacts/T-151-frontend.txt`, `T-151-e2e.txt`. **Offene Befunde (in `improve.md`):**
+  PIN-Dialog nur beim Batch (Einzel-Sync zeigt den Server-Klartext); Fortschritt nur im
+  Kontenkopf, nicht in `AccountCard`; Fake-Skripte ausserhalb der DoD-Dateiliste. Beim
+  Wellenlauf zusaetzlich beobachtet: M5-`test_transactions_pane.py` (6) und
+  `test_gruppenansicht_mit_kontokennzeichnung` bleiben rot wegen Demo-Bestand 2024 ausserhalb
+  `period=365` (bekannter T-145/T-148-Befund, nicht T-151). Kein Commit (Koordinator integriert).
+
+- **T-150 abgeschlossen (M6 Welle 4, Auswahl-Kern: Checkbox, "Alle", Auswahlleiste
+  mit Summe, fixiert auf Mobile; F-SEL-01/02, F-CON-02, F-DET-02, F-MOB-12;
+  Risiko low).** Claim per `python hx.py task-set finanzuebersicht T-150 running`.
+  Neu `frontend/src/features/selection/`: `selectionModel.ts` (reine Abbildung
+  `id -> {version, amountCents, currency, status}`, `toggleEntry`, `entriesFromItems`,
+  `summarizeSelection` mit getrennter Fremdwaehrung, `selectionParamsFromView`),
+  `useSelection.ts` (Kontext + Hook), `SelectionProvider.tsx` (montiert in
+  `routes/TransactionsPane.tsx`; "Alle" ueber `GET /api/search/selection` mit
+  denselben Filtern, Schluessel `queryKeys.search.selection`; Auswahl wird beim
+  Wechsel von Konto/Gruppe/Filter geleert, `truncated` -> Hinweis),
+  `SelectionBar.tsx` ("Auswahl (n)", Summe, Fremdwaehrung getrennt,
+  Schliessen-Symbol, "Alle"; Desktop ueber der Liste, Touch als unteres
+  Flex-Element mit `env(safe-area-inset-bottom)`) und
+  `selectionModel.test.ts` (11 Tests). Geaendert: `TransactionRow.tsx` und
+  `SearchRow.tsx` lesen die Auswahl ueber `useSelection()` (die frueheren Props
+  `selected`/`onSelectChange` entfielen; nachgezogen in `PendingSection.tsx`,
+  `DayGroup.tsx`), `TransactionList.tsx` (lokaler Auswahlzustand entfernt;
+  `getItemKey` = Buchungs-ID bzw. Tagesname, Improve-Eintrag T-132),
+  `SearchResults.tsx` (lokaler Auswahlzustand entfernt). `api/types.ts`/`keys.ts`
+  unangetastet (T-145-Stand); T-147/T-148/T-149 fachlich unangetastet.
+  Neu `tests/e2e/m6/test_selection.py` (5 Tests: Einzelauswahl, Alle=API,
+  Schliessen, Wechsel leert, Mobil fixiert ohne Ueberdeckung). **Verifikation**
+  (Plan, Exit 0): `python scripts/validate.py frontend` (lint/typecheck/Vitest
+  18 Dateien/139 Tests/build) und
+  `uv run pytest tests/e2e/m6/test_selection.py -m e2e -q` = **5 passed**. Evidenz
+  `artifacts/T-150-frontend.txt`, `T-150-e2e.txt`, `T-150-vitest.txt`. **Offene
+  Befunde (in `improve.md`):** `DayGroup.tsx` ist toter Code (nirgends importiert);
+  F-MOB-07 (Langdruck) und F-MOB-08 (Wischen) bleiben M7; Welle-Parallelitaet -
+  die planweite Frontend-Pruefung war zwischenzeitlich rot nur durch T-151/T-152.
+  Kein Commit (Koordinator integriert).
+
+- **T-147 abgeschlossen (M6 Welle 3, Listen-Toolbar: Suche, Zeitraumfilter, Zusatzfilter;
+  F-SUC-01/04/07, F-ABS-04; Risiko low).** Claim per
+  `python hx.py task-set finanzuebersicht T-147 running`. Neu/gefuellt in
+  `frontend/src/features/toolbar/`: `ListToolbar.tsx` (Suchfeld `type=search`/`enterKeyHint=search`
+  mit Entprellung 250 ms -> `q`; `PERIOD_LABELS`; Chip-Reihe aktiver Filter; "Filter zuruecksetzen";
+  mehrfeldrige Wechsel ueber `parseViewState`/`serializeViewState` + `useSearchParams`),
+  `PeriodMenu.tsx` (30/90/365/aktuelles Jahr/Vorjahr/frei von-bis/alle; freie Felder als native
+  `input type=date` in der Toolbar), `FilterMenu.tsx` (abgestimmt/geprueft je alle/ja/nein, Notiz;
+  Zaehler-Badge), `ToolbarMenu.tsx` ("..."-Menue mit `entries`-Prop), `menuEntries.ts` (Registry +
+  `useToolbarMenuEntries`; leer - T-151/T-152/T-155 ergaenzen je eine Zeile, bis dahin Ausloeser
+  deaktiviert). E2E `tests/e2e/m6/test_toolbar_filters.py` (7 Tests: Zeitraum aendert Liste,
+  abgestimmt/Notiz + Chips + Zaehler + Zuruecksetzen, frei von/bis, URL/Neuladen, Zurueck, Suche
+  entprellt, Touch-Bottom-Sheet). `api/types.ts`/`keys.ts` unangetastet (nur T-145); `SearchResults.tsx`
+  (T-148) und `TransactionsHeader.tsx` (T-149) unangetastet. Verifikation (Plan, Exit 0):
+  `python scripts/validate.py frontend`; `uv run pytest tests/e2e/m6/test_toolbar_filters.py -m e2e -q`
+  = **7 passed**; zusaetzlich `validate.py e2e-m6` gruen (25 gesammelt, integrierter Stand). Vitest
+  gesamt 121 passed. Evidenz `artifacts/T-147-frontend.txt`, `T-147-vitest.txt`, `T-147-e2e.txt`,
+  `T-147-e2e-m6.txt`, `T-147-build.md`, `T-147-verify-1795986918.json`. **Offene Befunde (in
+  `improve.md`):** das "..."-Menue ist bis zur ersten Registry-Zeile deaktiviert; `useViewParams`
+  bietet nur Einzelfeld-Setzer (deshalb zweiter Schreibpfad ueber `parseViewState`/`serializeViewState`,
+  wie `SortMenu`); Demo-Bestand 2024 faellt aus dem Standardzeitraum 365 (bekannter T-145-Befund).
+  Kein Commit (Koordinator integriert).
+
+- **T-149 abgeschlossen (M6 Welle 3, Abstimmungskopf je Konto und Gruppe; F-ABS-03/04,
+  F-KTO-02, F-UI-07; Risiko low).** Claim per `python hx.py task-set finanzuebersicht T-149 running`.
+  Neu: `frontend/src/features/reconciliation/useReconciliation.ts` (Abfrage der
+  Abstimmungsuebersicht je Konto/Gruppe, T-145-Query-Key `queryKeys.reconciliation`, reine Helfer
+  `reconciliationPath`/`reconciliationQueryKey`/`unreconciledLabel`/`foreignTotals`),
+  `features/reconciliation/ReconciliationSummary.tsx` (kompakt aufklappbar per `Collapsible`:
+  abgestimmter Saldo, Anzahl+Summe nicht abgestimmt mit Klick auf `reconciled=false` ueber
+  `useViewParams`, Differenz Banksaldo-abgestimmter Saldo bzw. "kein Banksaldo", Gruppe mit getrennt
+  ausgewiesener Fremdwaehrung laut API), `features/reconciliation/useReconciliation.test.ts` (9 Tests).
+  Geaendert: `features/transactions/TransactionsHeader.tsx` (einzige Aenderung dort: Kopf reicht den
+  Bereich an `ReconciliationSummary`), `api/events.ts` + `api/events.test.ts`
+  (`queryKeys.reconciliation.root` in den schreibenden Ereignissen ergaenzt - noetig, damit der Kopf
+  ohne Neuladen aktualisiert; sonst loesen die T-145-Keys keine SSE-Invalidierung aus).
+  E2E `tests/e2e/m6/test_reconciliation_head.py` (4 Tests: Werte=API, Abstimmen aendert Kopf ohne
+  Neuladen ueber den Strom, Klick setzt Filter, Gruppe mit Fremdwaehrung). `api/types.ts`/`keys.ts`
+  unangetastet (nur T-145), T-147/T-148 (`features/toolbar/`, `features/search/`) unangetastet.
+  Verifikation (Plan, Exit 0): `python scripts/validate.py frontend` (lint/typecheck/Vitest/build);
+  `uv run pytest tests/e2e/m6/test_reconciliation_head.py -m e2e -q` = **4 passed**. Vitest der neuen
+  Datei = 9 passed; `ruff check`/`format --check` der E2E-Datei sauber. Evidenz
+  `artifacts/T-149-frontend.txt`, `T-149-e2e-m6.txt`, `T-149-vitest.txt`, `T-149-ruff.txt`,
+  `T-149-verify-1795986422.json`. **Befunde (in `improve.md`):** (1) Der Event-Mapping-Muss-Eintrag
+  lag ausserhalb der DoD-Dateiliste, war fuer die SSE-Anforderung aber notwendig. (2) Beim Filterwechsel
+  rendert `TransactionList` kurz `ListSkeleton` (`isPending`), daher verliert das `Collapsible` seinen
+  offenen Zustand (UX-Sprung, fuer T-161 pruefen). **Fremdblock waehrend des Laufs:** die planweite
+  `validate.py frontend` war zwischenzeitlich rot nur durch die unfertige T-147-Datei
+  `features/toolbar/ListToolbar.tsx` (ESLint `react-hooks/refs`); T-147 hat den Lint behoben, danach
+  gruen. Kein Commit (Koordinator integriert).
+
+- **T-148 abgeschlossen (M6 Welle 3, flache Suchtrefferliste: Sortierung, Bereich, Summe;
+  F-SUC-01..06, F-UI-06, F-DET-01; Risiko low).** Claim per
+  `python hx.py task-set finanzuebersicht T-148 running`. Neu:
+  `frontend/src/features/search/useSearch.ts` (reine Funktionen `effectiveScope`/
+  `searchParamsFromView` + `useInfiniteQuery` auf `queryKeys.search.list`; Bereich `all`/`account`/
+  `group` mit Rueckfall auf `all` ohne Routen-ID), `SearchRow.tsx` (Zeile wie `TransactionRow`:
+  Checkbox-Platz fuer T-150, Statusmarke, Buchungsdatum, Kontokennzeichnung aus `useAccounts`,
+  Zweck, Betrag; Klick oeffnet Detail), `SortMenu.tsx` (sechs Kombinationen Datum/Betrag/
+  Gegenpartei ab/auf, F-SUC-05; Feld und Richtung atomar per `parseViewState`/`serializeViewState`),
+  `ScopeSwitch.tsx` (Alle Konten/Dieses Konto/Diese Gruppe, F-SUC-03) und gefuellt
+  `SearchResults.tsx` (Kopf mit Trefferzahl + Summe `total_count`/`total_cents`, F-SUC-06;
+  virtuelles Scrollen mit `getItemKey`=Buchungs-ID; Leerzustand "Keine Treffer" mit Aktion
+  "Zeitraum erweitern" → `period=all`, F-UI-06). `api/types.ts`/`api/keys.ts` unveraendert
+  (T-145-Stand genutzt); T-147-`ListToolbar`/T-149-`TransactionsHeader` unangetastet.
+  Neu: `tests/e2e/m6/test_search_results.py` (7 Tests). **Verifikation** (Plan, Exit 0):
+  `python scripts/validate.py frontend` (lint/typecheck/Vitest 16 Dateien/121 Tests/build) und
+  `uv run pytest tests/e2e/m6/test_search_results.py -m e2e -q` = **7 passed**. Evidenz
+  `artifacts/T-148-build.md`, `T-148-frontend.txt`, `T-148-e2e-m6.txt`. **Befund (nicht behoben,
+  ausserhalb des Tasks):** Der T-145-Standardzeitraum `period=365` blendet den fixen Demo-Bestand
+  (2024) aus; die T-148-E2E umgeht das, indem sie ueber die echte Import-Schnittstelle Buchungen
+  mit relativen Buchungstagen importiert und den Leerzustand ueber die 2024er Demo-Doppelbuchung +
+  "Zeitraum erweitern" prueft. Vor T-161 aufloesen (Improve-Eintrag T-148). Kein Commit.
+
+- **T-145 abgeschlossen (M6 Welle 2, URL-Ansichtszustand, alle M6-Typen, Einschubdateien;
+  F-SUC-01/03/04/05/07, F-ABS-04, F-EXP-02, F-SUC-03; Risiko low).** Claim per
+  `python hx.py task-set finanzuebersicht T-145 running`. Neu: `frontend/src/features/view/useViewParams.ts`
+  (Zustand in der URL: `q, period, from, to, checked, reconciled, with_note, sort, direction, scope`;
+  Standard `period=365`, `sort=date`, `direction=desc`; reine `parseViewState`/`serializeViewState`,
+  Hook mit `replace` beim Tippen und neuem Verlaufseintrag bei Filterwechsel),
+  `features/view/useViewParams.test.ts`, `features/toolbar/ListToolbar.tsx` (leerer Einschub, T-147),
+  `features/search/SearchResults.tsx` (leerer Einschub, T-148), `tests/e2e/m6/test_view_state.py` (3 Tests).
+  Geaendert: `api/types.ts` (alle M6-Typen: Suche/Selection, Abstimmung, Batch inkl. `BatchOutcome`,
+  Export-Request/-Profile, Import detect/preview/execute/templates/runs, Sync start/job/runs,
+  Bankzugaenge/Discovery), `api/keys.ts` (Query-Keys dazu), `routes/TransactionsPane.tsx`
+  (Toolbar unter dem Kopf; `SearchResults` flach bei `q`/abweichender Sortierung, sonst Tagesliste;
+  Route `/suche` = alle Konten), `app/router.tsx` (Route `/suche`), `features/transactions/useTransactionList.ts`
+  (reicht `period/from/to/checked/reconciled/with_note/q` durch, reine `listParamsFromView`),
+  `useTransactionList.test.ts`, `decisions.md`. `package.json`/Lockfile unveraendert; T-146-Stand in
+  `providers.tsx`/`DetailPane.tsx` unangetastet. Verifikation (Plan, Exit 0):
+  `python scripts/validate.py frontend` (lint/typecheck/Vitest 15 Dateien/112 Tests/build);
+  Zusatz `uv run pytest tests/e2e/m6/test_view_state.py -m e2e -q` = **3 passed**.
+  Evidenz `artifacts/T-145-build.md`, `T-145-frontend.txt`, `T-145-e2e-m6.txt`. **Offener Befund
+  (Integration, ausserhalb der T-145-Dateiliste):** Der Standard `period=365` blendet den fixen
+  Demo-Bestand (`DEMO_BASE_DATE = 2024-01-01`) aus, daher brechen die M5-E2E-Tests, die Konten ohne
+  `?period=all` oeffnen (`artifacts/T-145-befund-period-demo.txt`). Vor T-161 aufloesen (Demo-Basisdatum
+  relativ fuehren oder M5-E2E auf `?period=all` umstellen); Improve-Eintrag T-145 angelegt. Kein Commit
+  (Koordinator integriert).
+
+- **T-146 abgeschlossen (M6 Welle 2, Dialog-Baustein, app-weiter Toast und Konfliktdialog mit beiden Staenden;
+  F-CON-02, F-DES-03/06/08, F-MOB-06/12; Risiko low).** Claim per
+  `python hx.py task-set finanzuebersicht T-146 running`. Neu: `frontend/src/components/ui/Dialog.tsx`
+  (Radix Dialog; Desktop zentriertes Panel Radius 16, Touch bildschirmfuellend mit fester Aktionsleiste unten,
+  Schaltflaechen volle Breite, sichere Bereiche; Titel/Schliessen/Escape; Uebergang per Tokens, motion-reduce;
+  zusaetzlich `DialogClose`), `frontend/src/components/ui/ConflictDialog.tsx` (Klartext "Wurde zwischenzeitlich auf
+  einem anderen Geraet geaendert"; je abweichendem Feld "Ihr Stand"/"Aktueller Stand" nebeneinander, Touch
+  untereinander; Auswahl "Meinen Stand uebernehmen"/"Aktuellen Stand behalten"; generisch ueber `ConflictField`;
+  reine Funktion `diffFields`), `frontend/src/components/ui/ConflictDialog.test.ts` (Vitest). Geaendert:
+  `app/providers.tsx` (ToastProvider app-weit, Improve-Eintrag T-130), `routes/DetailPane.tsx` (lokalen
+  ToastProvider entfernt), `routes/DesignPage.tsx` (Abschnitt "Dialoge"), `tests/e2e/test_design_page.py`
+  (neuer Test Dialog + Konfliktdialog). Verifikation (Plan, Exit 0): `python scripts/validate.py frontend`
+  (lint/typecheck/Vitest 14 Dateien/101 Tests/build), `uv run pytest tests/e2e/test_design_checks.py
+  tests/e2e/test_design_page.py -m e2e -q` = **7 passed**. Evidenz `artifacts/T-146-build.md`,
+  `T-146-frontend.txt`, `T-146-e2e.txt`, `T-146-verify-1795983170.json`. **Offen:** Touch-Layout nur ueber
+  `touch:`-Klassen belegt (Mobil-E2E T-160); `M5-design-{light,dark}.png` durch den Plan-Lauf neu geschrieben
+  (Designseite gewachsen). Kein Commit (Koordinator integriert). T-142/T-143 parallel unangetastet.
+
+- **M6 geplant (G-007, T-142..T-161).** 20 Tasks in 9 Wellen, je Welle hoechstens drei Builder in eigenen Worktrees
+  (Plan: `plan.md` Abschnitt "M6 Taskplan"). Start mit Welle 1: T-142 (E2E-Infrastruktur, Block `e2e-m6`,
+  Fake-FinTS-Fixture), T-143 (Auswahl-Aufloesung `GET /api/search/selection`), T-144 (Bankzugaenge lesend, PIN-Bedarf,
+  Sync-Ereignis-Nutzlast). Claim gezielt per `task-set <T> running`. Nach jeder Welle `validate.py frontend`, `e2e` und
+  `e2e-m6` gegen den integrierten Stand fahren.
+
 - **T-140 abgeschlossen (M5-Abnahme und Aufraeumen; Risiko medium; letzter M5-Task).** Claim per `python hx.py task-set finanzuebersicht T-140 running`. Der Abnahmeplan lief Block fuer Block gruen: `m3` 273 s, `roundtrip` 3 s, `perf` 33 s, `concurrency` 35 s, `api-e2e` 98 s, `frontend` 28 s, `e2e` 177 s (je < 300 s); zusaetzlich `validate.py m5` monolithisch 673 s. T-118 und T-127 waren noch `running` und wurden finalisiert - T-140 ist damit der einzige nicht-terminale Task. Behobene Aufraeum-Befunde: (1) `m0: hx.py status` brach auf cp1252 ab, weil die Improve-Queue selbst das Zeichen U+2716 enthielt; Zitat in `improve.md` jetzt ASCII, `hx.py status` = Exit 0. (2) axe-core "list" (serious) auf `/`: die mit T-127 integrierte `GroupCard` rendert `<a>` direkt im `<ul>`; jedes Mitglied in `<li>` gekapselt (`frontend/src/features/accounts/GroupCard.tsx`). (3) Formatdrift in vier M5-E2E-Dateien behoben. (4) `e2e`-Block dauerte 401 s (> Harness-VERIFY_TIMEOUT 300 s): `check_e2e` faehrt die 70 Tests jetzt in drei parallelen Gruppen (vorab ein sequenzieller Warmlauf fuer den einmaligen Frontend-Bau), 177 s, Standardbibliothek, `test_validate_stage_m5.py` gruen. `test_requirement_refs.py` um M5-IDs und Frontend-Vitest-Quellen erweitert; neuer Guard-Test `tests/unit/test_frontend_review_guard.py` (F-DES-07/09, keine Fremdanfragen). `.vscode/launch.json` um "Frontend (npm run dev)" (N-OPS-01). Review-Checkliste gruen (keine Secrets, kein rohes SQL, keine Kategorien/Ueberweisungen, read-only FinTS, Token-/Touch-Regeln, `require_user`). SPEC.md unveraendert. Evidenz: `artifacts/T-140-abnahme.md` und `artifacts/T-140-*.txt`. Naechster Schritt: unabhaengige verifier-Pruefung (Risiko medium), danach `weiter mit M6`; Merge nach `main` nur nach `task-approve`.
 
 - **T-138 abgeschlossen (M5 Welle 8, E2E Desktop Fachablauf + Layout 3/2/1 Spalten;
@@ -1390,3 +1781,29 @@ F-ABS-02..04, F-SUC-*, F-SYN-04/10, F-IMP-01, F-EXP-01..05, F-CON-02..04.
 - **T-091 (builder) umgesetzt: FinTS-Anlage-Assistent im Backend (F-KTO-05a, F-SYN-05, N-SEC-01..03).** Neuer Service `backend/finue/services/fints_wizard.py` (BLZ-Lookup, IO-freie Uebersetzung SEPA/HIUPD/HITANS -> Anzeige, Konto-Anlage ohne Doppel-IBAN) und Router `backend/finue/api/bank_accesses.py` (`GET /api/banks/lookup`, `POST /api/bank-accesses`, `PATCH /api/bank-accesses/{id}`, `POST /api/bank-accesses/{id}/discover`, `POST /api/bank-accesses/{id}/accounts`). Der Kontenabruf nutzt die Sync-Naht: `SyncService.start_discovery`/`start_claimed_discovery` mit neuem `RunKind="discover"` (Registry-Sperre je Zugang, TAN-Pause/Resume ueber die T-099-Job-Endpunkte, kein ImportRun-Protokoll), Ergebnis im Job-Feld `discovery`; `fints_client`/`fints_types` um die lesenden Operationen `get_information`/`get_tan_mechanisms` erweitert (Read-only-Guard gruen). Fake-Fixtures um `get_information`/`get_tan_mechanisms` und `accounts_outcome` erweitert. Tests `tests/unit/test_fints_wizard.py` (13: ohne/mit TAN, falscher PIN mit Klartext, bereits angelegtes Konto, Leckagetest, Read-only). Verifikationsplan am Tip gruen: `pytest tests/unit/test_fints_wizard.py` 13 passed; `validate.py m3` bestanden (1597 unit passed/1 skipped, smoke, readonly, integration); `ruff check`/`ruff format --check`/`mypy backend` gruen. Commit `ed8ed54` (nur eigene Dateien; `routes.py` als HEAD-Blob hunkweise gestaged, weil ein Parallel-Builder die Ergänzung einmal ueberschrieben hatte). Naechster Schritt: unabhaengige verifier-Pruefung, dann `hx.py task-done T-091`.
 
 - **T-128 (builder) umgesetzt: Seite `/design` mit allen M5-Komponenten in Light und Dark (F-DES-10).** `frontend/src/routes/DesignPage.tsx` ersetzt den Platzhalter: fragt `GET /api/app-info` (F-UI-05) per TanStack Query ab, zeigt den Katalog nur bei `dev_mode=true`, sonst Hinweis mit Rueckweg. Zwei Spalten nebeneinander (links hell, rechts Container mit Klasse `.dark`), je mit Farb-, Schrift-, Radien- und Abstandstokens sowie allen Bausteinen aus `components/ui` samt Zustaenden (aktiv, deaktiviert, Fokusring, Skeleton, Betrag positiv/negativ/null, Bankkennzeichen mit `data:`-SVG-Bild und Initialen, Bottom-Sheet- und Menue-Ausloeser, Hinweis-Toast) und Touch-Groessen-Vorschau (48/64 px). Nur Design-Tokens (F-DES-09), keine Fremdanfragen (Beispiellogo als eingebettetes SVG). Neuer E2E-Test `tests/e2e/test_design_page.py` (2 Tests): Katalog rendert mit `dev_mode` (inkl. Nachweis, dass derselbe Token in Hell/Dunkel verschiedene Farben traegt: `rgb(246,246,243)` vs. `rgb(19,19,16)`), ohne `dev_mode` kein Katalog (app-info per `page.route` auf `dev_mode=false`). Verifikationsplan gruen: `validate.py frontend` bestanden; `pytest tests/e2e/test_design_page.py -m e2e -q` 2 passed. Hinweis: Der planweite Block `validate.py e2e` ist derzeit rot durch fremde, noch unfertige Parallelarbeit (T-132 `test_row_markers.py`, T-130 Detailbereich); T-128 traegt dazu nichts bei. Naechster Schritt: unabhaengige verifier-Pruefung, dann `hx.py task-done T-128`.
+
+## T-161 (Abnahme/Aufraeumen M6) — integrierter Stand gruen
+
+**Ampel:** alle acht Einzelbloecke und `validate.py m6` gruen; nur Aufraeum-/Integrationsbefunde behoben, keine M7-Funktionen.
+
+**Befunde und Behebungen:**
+- Formatdrift: sechs M6-E2E-Dateien per `ruff format` nachgezogen (`m1: lint` war rot).
+- Demo-Bestand 2024 vs. Standardzeitraum (T-145/T-148/T-151): M5-Browser-E2E oeffnen Konten/Gruppen jetzt mit `?period=all`; betroffen sind `test_transactions_pane`, `test_group_view`, `test_row_markers`, `test_sse_ui`, `test_touch_navigation`, `test_empty_states`, `test_m5_mobile_navigation`, `test_m5_mobile_targets`, `test_m5_desktop_flow`, `test_transaction_scroll`. Der Demo-Bestand und `F-SUC-04` bleiben unveraendert.
+- M5-Erwartungen gegen den M6-Stand gezogen: die Auswahlleiste ist seit F-SEL-01 immer vorhanden ("Nichts ausgewaehlt") statt "count 0"; der Leerzustand traegt eine echte Aktion (`empty-import`) statt "keine Knoepfe".
+- Detailroute traegt den Zeitraum nicht: der M5-Fachablauf kehrt vor dem SSE-Schritt per `desktop_page.go_back()` auf die Liste zurueck (SPA, kein Neuladen).
+- Die M6-Auswahlleiste ist aus der M5-Zielmessung ausgenommen (eigene, in `tests/e2e/m6` gepruefte Flaeche; F-MOB-12 an der Liste).
+- Flakes gehaertet: neue Fixture `allow_unprocessable_console` fuer den erwarteten, vom UI als Klartext behandelten 422 der Import-Vorschau; die Notizkonflikt-E2E warten per `expect_response` auf `PUT .../note`.
+- Aufraeumen: ungenutztes `frontend/src/features/transactions/DayGroup.tsx` entfernt (T-150-Eintrag).
+- `tests/unit/test_requirement_refs.py` um die M6-IDs `F-SEL-01..03` und `F-DET-02` ergaenzt (die uebrigen M6-Abnahme-IDs waren bereits gelistet).
+- `scripts/validate.py`: Unit-Block in vier, E2E-Bloecke in fuenf parallele Gruppen (sequenziell 315 s bzw. >300 s) unter dem Harness-VERIFY_TIMEOUT 300 s; `_run_failure` nennt die roten Tests.
+- Doku: `docs/design.md` (Abschnitt 12 "Interaktionen M6", veralteten M6/M7-Hinweis im Kontenkopf korrigiert), `docs/entwicklung.md` (Unit-/E2E-Parallelgruppen). `docs/api.md` war fuer M6 bereits aktuell.
+
+**Nachweise (Laufzeiten, Evidenz `artifacts/T-161-*.txt`):** m3 138.8 s, roundtrip 1.9 s, perf 53.7 s, concurrency 37.9 s, api-e2e 83.4 s, frontend 19.3 s, e2e 214.3 s, e2e-m6 220.9 s, `validate.py m6` 665.4 s — alle bestanden. Zusaetzlich geprueft: axe hell/dunkel (`test_design_checks.py`), `test_frontend_review_guard.py`, `test_requirement_refs.py`; Greps zu Secrets, rohem SQL und Kategorie-/Ueberweisungsresten ohne Befund.
+
+**M7-Anschlusspunkte:**
+- Offen bleiben F-MOB-07 (Langdruck-Auswahl), F-MOB-08 (Wisch-Aktionen) und das Kontomenue (design.md Abschnitt 11).
+- Einzel-Sync ohne PIN-Dialog (T-151) und Sync-Fortschritt am Konto statt im Kopf: Kandidaten.
+- Beobachtung fuer den Betrieb (Docker/VM): der Upload-Token-422 der Import-Vorschau unter Last (improve.md T-161) und die Perf-Abhaengigkeit vom `%TEMP%`-Zustand.
+- `validate.py m4` kumulativ bleibt nahe dem VERIFY_TIMEOUT; Abnahmebasis sind die Einzelbloecke.
+
+**Stand 2026-12-02 (erledigt):** T-161 war zuvor zweimal rot **nur** im perf-Block (Takt-/Lastabhaengigkeit bei unveraendertem Code und vorhandenen abdeckenden Indizes, kein Produktbefund) und wurde dadurch blockiert; der Commit `cc25438` traegt bereits alle T-161-Aufraeum-, Evidenz- und Harness-Dateien. Nach Entlastung des Rechners ist der perf-Block reproduzierbar gruen: `suche_1_begriff` 225.2 ms, `suche_2_begriffe` 191.0 ms, `suche_betrag` 27.3 ms, `liste_seite_1` 5.6 ms, `liste_seite_50` 4.9 ms, `gruppe_seite_1` 199.7 ms, `http_suche_1_begriff` 222.6 ms, `http_liste_seite_1` 11.6 ms (Budget 500 ms) - Evidenz `artifacts/T-161-perf-recheck.txt`. T-161 wurde gezielt wieder auf `running` gesetzt, der Verifikationsplan erneut gefahren und per `task-done` abgeschlossen (Evidenz `artifacts/T-161-verify-*.json`), Review-/Guard-Tests `tests/unit/test_requirement_refs.py`, `test_frontend_review_guard.py`, `test_validate_stage_m6.py` = 12 passed (Evidenz `artifacts/T-161-guards-recheck.txt`). Kein Merge nach `main`, kein Docker-Push. Umgebungsbefund in `FAILURE.md` (`external-dependency`) fortgeschrieben, Improve-Eintrag als erledigt markiert.

@@ -7,6 +7,10 @@ fuer den Kontenabruf als Job).
 
 - ``GET /api/banks/lookup?blz=``: Banken-Stammdaten zur BLZ samt Kennzeichen,
   ob ein FinTS-Endpunkt hinterlegt ist (kein Vorbelegen, F-KTO-10).
+- ``GET /api/bank-accesses``: listet die Bankzugaenge mit Anzeigename, Bank,
+  PIN-Kennzeichen (``store_pin``/``has_stored_pin``) und den IDs der aktiven
+  FinTS-Konten - ohne PIN, Benutzerkennung oder Dialogdaten (F-SYN-01/08,
+  N-SEC-01..03).
 - ``POST /api/bank-accesses``: legt einen Bankzugang an
   (:func:`finue.services.bank_access.create_access`); die PIN wird nur bei
   ``store_pin=true`` Fernet-verschluesselt gespeichert und erscheint nie in
@@ -30,7 +34,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -38,6 +42,7 @@ from finue.api.container import AppServices
 from finue.api.conventions import VersionedRequest
 from finue.api.deps import get_event_bus, get_services, get_session, require_user
 from finue.api.errors import ConflictError, DomainError, NotFoundError
+from finue.api.pagination import decode_cursor, encode_cursor, resolve_page_params
 from finue.api.sync import SyncJobView, job_view
 from finue.models.account import Account
 from finue.models.bank import BankAccess
@@ -101,6 +106,37 @@ class BankAccessView(BaseModel):
     tan_method: str | None = None
     store_pin: bool
     version: int
+
+
+class BankAccessListView(BaseModel):
+    """Eintrag der lesenden Bankzugangsliste (F-SYN-01/08, N-SEC-01..03).
+
+    Traegt nur unkritische Felder: den Anzeigenamen (der Bankname, weil ein
+    Zugang keinen eigenen Namen fuehrt), die Bank-Stammdaten (``bank_id``,
+    ``bank_name``, ``blz``), die PIN-Option (``store_pin``) samt Kennzeichen
+    ``has_stored_pin`` sowie die IDs der aktiven FinTS-Konten und die Version.
+
+    **Kein** PIN, **keine** Benutzerkennung, **keine** Dialogdaten: Die
+    Benutzerkennung erscheint bewusst nicht, und der PIN-Bedarf ist nur ueber
+    ``store_pin``/``has_stored_pin`` ableitbar (N-SEC-01..03).
+    """
+
+    id: int
+    name: str
+    bank_id: int
+    bank_name: str
+    blz: str
+    store_pin: bool
+    has_stored_pin: bool
+    account_ids: list[int]
+    version: int
+
+
+class BankAccessListResponse(BaseModel):
+    """Bankzugangsliste mit Cursor (F-SYN-01/08, F-MCP-11)."""
+
+    items: list[BankAccessListView]
+    next_cursor: str | None = None
 
 
 class BankAccessUpdateRequest(VersionedRequest):
@@ -186,6 +222,40 @@ def _access_dto(access: BankAccess) -> BankAccessView:
     )
 
 
+def _access_list_dto(overview: access_service.BankAccessOverview) -> BankAccessListView:
+    """Baut einen Listeneintrag ohne Geheimnisse (F-SYN-01/08, N-SEC-01..03).
+
+    ``name`` ist der Bankname: Ein Zugang fuehrt keinen eigenen Namen, und die
+    Benutzerkennung wird bewusst nicht ausgeliefert. ``has_stored_pin`` zeigt
+    nur, ob ein Chiffretext vorliegt - nie dessen Inhalt.
+    """
+
+    access = overview.access
+    return BankAccessListView(
+        id=access.id,
+        name=access.bank.name,
+        bank_id=access.bank_id,
+        bank_name=access.bank.name,
+        blz=access.bank.blz,
+        store_pin=access.store_pin,
+        has_stored_pin=access.pin_encrypted is not None,
+        account_ids=list(overview.account_ids),
+        version=access.version,
+    )
+
+
+def _page(
+    items: list[BankAccessListView], limit: int, cursor: str | None
+) -> tuple[list[BankAccessListView], str | None]:
+    """Schneidet eine Seite heraus und liefert den naechsten Cursor (F-MCP-11)."""
+
+    offset = decode_cursor(cursor) if cursor else 0
+    window = items[offset : offset + limit]
+    next_offset = offset + limit
+    next_cursor = encode_cursor(next_offset) if next_offset < len(items) else None
+    return window, next_cursor
+
+
 def _created_dto(account: Account) -> CreatedAccountView:
     """Baut die Ansicht eines neu angelegten Kontos."""
 
@@ -249,6 +319,27 @@ def lookup_bank_route(
     except WizardValidationError as exc:
         raise DomainError(str(exc)) from exc
     return _lookup_dto(result)
+
+
+@router.get("/bank-accesses", response_model=BankAccessListResponse)
+def list_bank_accesses_route(
+    request: Request,
+    limit: int | None = None,
+    cursor: str | None = None,
+    session: Session = Depends(get_session),
+    services: AppServices = Depends(get_services),
+) -> BankAccessListResponse:
+    """Listet die Bankzugaenge mit PIN-Kennzeichen und aktiven Konten (F-SYN-01/08).
+
+    Die Antwort traegt je Zugang die Anzeige-, Bank- und PIN-Kennzeichen sowie
+    die IDs der aktiven FinTS-Konten - ohne PIN, Benutzerkennung oder
+    Dialogdaten (N-SEC-01..03). Die Liste ist paginiert (``limit``/``cursor``).
+    """
+
+    params = resolve_page_params(request, services.settings)
+    views = [_access_list_dto(overview) for overview in access_service.list_access_overviews(session)]
+    page_items, next_cursor = _page(views, params.limit, params.cursor)
+    return BankAccessListResponse(items=page_items, next_cursor=next_cursor)
 
 
 @router.post("/bank-accesses", response_model=BankAccessView, status_code=status.HTTP_201_CREATED)

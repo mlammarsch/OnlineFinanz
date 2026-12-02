@@ -62,9 +62,11 @@ def test_required_scripts_and_read_only_whitelist() -> None:
         "happy_path",
         "tan_text",
         "tan_app",
+        "app_tan",
         "ing_90_days",
         "consors_9800",
         "consors_9010",
+        "bank_error",
         "wrong_pin",
         "locked",
         "balance_only",
@@ -216,6 +218,34 @@ def test_ing_90_days_uses_app_approval() -> None:
     with client.resume_dialog(client.pause_dialog()):
         result = client.send_tan(challenge, "")
     assert isinstance(result, mt940.models.Balance)
+
+
+def test_app_tan_uses_app_approval() -> None:
+    """F-SYN-04, T-142: App-Freigabe vor dem Saldo (decoupled, ohne TAN-Wert)."""
+    client = _client("app_tan")
+    account = _account(client)
+
+    challenge = client.get_balance(account)
+    assert isinstance(challenge, NeedTANResponse)
+    assert challenge.decoupled is True
+
+    with client.resume_dialog(client.pause_dialog()):
+        result = client.send_tan(challenge, "")
+    assert isinstance(result, mt940.models.Balance)
+    assert client.send_tan_count == 1
+
+
+def test_bank_error_script_reports_code_and_text() -> None:
+    """F-SYN-05, T-142: generischer Bankfehler mit Code und Klartext."""
+    client = _client("bank_error")
+    account = _account(client)
+
+    with pytest.raises(FinTSClientError) as excinfo:
+        client.get_balance(account)
+
+    error = excinfo.value
+    assert getattr(error, "bank_code") == "9000"
+    assert getattr(error, "original_text").startswith("9000")
 
 
 @pytest.mark.parametrize(

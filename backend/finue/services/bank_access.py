@@ -26,21 +26,26 @@ Fehlermeldungen noch in ``repr``/``str`` der Fehlerklassen ausgegeben
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Final
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
+from finue.models.account import Account
 from finue.models.bank import Bank, BankAccess
 from finue.services.pin_crypto import PinCipher
 
 __all__ = [
+    "BankAccessOverview",
     "BankAccessVersionConflict",
     "PinRequiredError",
     "create_access",
     "delete_access",
     "get_access",
+    "list_access_overviews",
     "list_accesses",
     "resolve_pin",
     "update_access",
@@ -150,13 +155,75 @@ def get_access(session: Session, access_id: int) -> BankAccess | None:
     return session.get(BankAccess, _checked_id(access_id))
 
 
-def list_accesses(session: Session, *, bank_id: int | None = None) -> list[BankAccess]:
-    """Listet Bankzugaenge stabil nach ID (optional je Bank)."""
+@dataclass(frozen=True, slots=True)
+class BankAccessOverview:
+    """Ein Bankzugang mit den IDs seiner aktiven FinTS-Konten (F-SYN-01/08).
+
+    Die Uebersicht traegt bewusst **keine** Geheimnisse: nur den Zugang selbst
+    und die IDs der zugeordneten, aktiven FinTS-Konten. Damit erkennt die UI
+    den PIN-Bedarf je Zugang, ohne PIN, Benutzerkennung oder Dialogdaten
+    (N-SEC-01..03).
+    """
+
+    access: BankAccess
+    account_ids: tuple[int, ...]
+
+
+def list_accesses(
+    session: Session,
+    *,
+    bank_id: int | None = None,
+    limit: int | None = None,
+) -> list[BankAccess]:
+    """Listet Bankzugaenge stabil nach ID (optional je Bank, optional begrenzt).
+
+    ``limit`` begrenzt die Zahl der gelesenen Zeilen (SPEC F-MCP-11); ohne
+    Angabe werden alle Zugaenge geliefert.
+    """
+
     stmt = select(BankAccess)
     if bank_id is not None:
         stmt = stmt.where(BankAccess.bank_id == _checked_id(bank_id))
     stmt = stmt.order_by(BankAccess.id)
+    if limit is not None:
+        stmt = stmt.limit(_checked_limit(limit))
     return list(session.scalars(stmt))
+
+
+def list_access_overviews(session: Session, *, limit: int | None = None) -> list[BankAccessOverview]:
+    """Listet Bankzugaenge mit ihren aktiven FinTS-Konten (F-SYN-01/08).
+
+    Je Zugang kommen die IDs der aktiven, per FinTS angebundenen Konten mit
+    (``source='fints'``, ``active`` gesetzt). Die Konten werden in **einer**
+    Abfrage je Aufruf gelesen (kein N+1). Archivierte Konten und Datei-Konten
+    fehlen, weil sie nicht per Sync erreichbar sind (F-KTO-06, F-SYN-02).
+    """
+
+    accesses = list_accesses(session, limit=limit)
+    by_access = _active_fints_account_ids(session, [access.id for access in accesses])
+    return [BankAccessOverview(access=access, account_ids=by_access.get(access.id, ())) for access in accesses]
+
+
+def _active_fints_account_ids(session: Session, access_ids: Sequence[int]) -> dict[int, tuple[int, ...]]:
+    """Liefert je Zugangs-ID die IDs seiner aktiven FinTS-Konten (F-SYN-02)."""
+
+    if not access_ids:
+        return {}
+    stmt = (
+        select(Account.bank_access_id, Account.id)
+        .where(
+            Account.bank_access_id.in_(access_ids),
+            Account.source == "fints",
+            Account.active.is_(True),
+        )
+        .order_by(Account.bank_access_id, Account.id)
+    )
+    grouped: dict[int, list[int]] = {}
+    for access_id, account_id in session.execute(stmt).all():
+        if access_id is None:
+            continue
+        grouped.setdefault(access_id, []).append(account_id)
+    return {key: tuple(value) for key, value in grouped.items()}
 
 
 def update_access(
@@ -418,6 +485,13 @@ def _checked_version(value: object) -> int:
     """Prueft eine positive erwartete Version (F-CON-01)."""
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ValueError("expected_version muss eine positive Ganzzahl sein.")
+    return value
+
+
+def _checked_limit(value: object) -> int:
+    """Prueft eine positive Zeilenobergrenze fuer Listen (SPEC F-MCP-11)."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError("limit muss eine positive Ganzzahl sein.")
     return value
 
 

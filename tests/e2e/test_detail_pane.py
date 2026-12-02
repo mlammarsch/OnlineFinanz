@@ -2,7 +2,7 @@
 
 Belegt F-DET-01 (alle Felder der Einzelbuchung), F-ABS-01/02 (geprueft/abgestimmt
 setzen, vorgemerkte Buchung nicht abstimmbar), F-CON-01 (Setz-Semantik) und
-F-CON-02 (409 laedt den Datensatz neu, die Eingabe bleibt erhalten).
+F-CON-02 (409 oeffnet den Konfliktdialog mit beiden Staenden, T-157).
 
 Die Tests fahren den Produktionsbuild des Frontends gegen einen echten
 Uvicorn-Prozess mit genau einem Worker und Demo-Daten (``POST /api/dev/demo``,
@@ -170,8 +170,10 @@ def test_geprueft_setzen_mit_setzsemantik_f_con_01(e2e_server, desktop_page: Pag
     assert stored["checked"] is target
 
 
-def test_konflikt_409_laedt_neu_und_haelt_eingabe_f_con_02(e2e_server, browser: Browser, demo_data: list[int]) -> None:
-    """Ein 409 beim Notiz-Speichern toastet, laedt neu und erhaelt die Eingabe (F-CON-02).
+def test_konflikt_409_oeffnet_dialog_und_haelt_eingabe_f_con_02(
+    e2e_server, browser: Browser, demo_data: list[int]
+) -> None:
+    """Ein 409 beim Notiz-Speichern oeffnet den Konfliktdialog und erhaelt die Eingabe (F-CON-02).
 
     Eigene Seite ohne Netzwerk-/Konsolenwaechter: der absichtliche 409 erzeugt im
     Browser die Konsolenmeldung "Failed to load resource: ... 409 (Conflict)",
@@ -205,13 +207,16 @@ def test_konflikt_409_laedt_neu_und_haelt_eingabe_f_con_02(e2e_server, browser: 
         note.fill(draft)
         page.get_by_role("button", name="Notiz speichern").click()
 
-        # Hinweis erscheint, der Entwurf bleibt im Editor erhalten.
-        expect(page.get_by_text(CONFLICT_TEXT)).to_be_visible()
+        # Konfliktdialog (M6/T-157): eigener und aktueller Stand, die Eingabe bleibt.
+        dialog = page.get_by_role("dialog")
+        expect(dialog.get_by_text(CONFLICT_TEXT)).to_be_visible()
+        expect(dialog.get_by_text("Ihr Stand")).to_be_visible()
+        expect(dialog.get_by_text("Aktueller Stand")).to_be_visible()
         expect(note).to_have_value(draft)
 
-        # Der Datensatz wurde neu geladen: ein erneutes Speichern gelingt jetzt.
-        page.get_by_role("button", name="Notiz speichern").click()
-        expect(page.get_by_text("ungespeichert")).to_have_count(0)
+        # "Meinen Stand uebernehmen": erneut mit der aktuellen Version senden.
+        page.get_by_role("button", name="Meinen Stand uebernehmen").click()
+        expect(page.get_by_text(CONFLICT_TEXT)).to_have_count(0)
 
         page.reload(wait_until="load")
         expect(page.get_by_label("Notiz", exact=True)).to_have_value(draft)

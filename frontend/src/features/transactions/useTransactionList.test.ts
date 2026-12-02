@@ -10,7 +10,8 @@
 import { describe, expect, it } from 'vitest'
 
 import type { TransactionDay, TransactionListResponse, TransactionRow } from '../../api/types'
-import { flattenPages, type TransactionListItem } from './useTransactionList'
+import { DEFAULT_VIEW_STATE } from '../view/useViewParams'
+import { flattenPages, listParamsFromView, type TransactionListItem } from './useTransactionList'
 
 type DayItem = Extract<TransactionListItem, { type: 'day' }>
 type RowItem = Extract<TransactionListItem, { type: 'row' }>
@@ -107,5 +108,43 @@ describe('flattenPages (F-BUC-06)', () => {
 
   it('liefert ohne Seiten eine leere Folge', () => {
     expect(flattenPages([])).toEqual([])
+  })
+})
+
+describe('listParamsFromView (T-145, F-SUC-01/04/07, F-ABS-04)', () => {
+  it('reicht den Standard-Zeitraum 365 durch und laesst leere Filter weg', () => {
+    expect(listParamsFromView(DEFAULT_VIEW_STATE)).toEqual({ period: '365' })
+  })
+
+  it('reicht Zeitraum, Zeitraumgrenzen, Filter und Suchtext durch', () => {
+    const params = listParamsFromView({
+      ...DEFAULT_VIEW_STATE,
+      q: 'Miete',
+      period: 'custom',
+      from: '2026-01-01',
+      to: '2026-03-31',
+      checked: true,
+      reconciled: false,
+      with_note: true,
+    })
+    expect(params).toEqual({
+      period: 'custom',
+      from: '2026-01-01',
+      to: '2026-03-31',
+      checked: true,
+      reconciled: false,
+      with_note: true,
+      q: 'Miete',
+    })
+  })
+
+  it('gibt Sortierung und Bereich der flachen Trefferliste nicht weiter (F-BUC-03)', () => {
+    const params = listParamsFromView({
+      ...DEFAULT_VIEW_STATE,
+      sort: 'amount',
+      direction: 'asc',
+      scope: 'group',
+    })
+    expect(params).toEqual({ period: '365' })
   })
 })

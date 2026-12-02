@@ -1,0 +1,6 @@
+﻿# validate.py e2e
+
+[OK] e2e: Browser-E2E pytest-playwright/Chromium, Desktop und Mobil (D7, F-UI-01, F-MOB-15, T-122) - 71 gesammelt; Desktop und Mobil gruen (1 Warmlauf + 5 parallele Gruppen)
+
+Ergebnis: bestanden
+

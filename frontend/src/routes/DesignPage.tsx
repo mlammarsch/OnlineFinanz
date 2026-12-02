@@ -15,6 +15,9 @@ import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Checkbox } from '../components/ui/Checkbox'
 import { Collapsible } from '../components/ui/Collapsible'
+import { ConflictDialog } from '../components/ui/ConflictDialog'
+import type { ConflictField } from '../components/ui/ConflictDialog'
+import { Dialog, DialogClose } from '../components/ui/Dialog'
 import { IconButton } from '../components/ui/IconButton'
 import { Skeleton } from '../components/ui/Skeleton'
 import { Toast } from '../components/ui/Toast'
@@ -41,6 +44,12 @@ import { Toast } from '../components/ui/Toast'
 
 /** Leerer Rueckruf fuer die Demonstrationsbausteine ohne eigene Wirkung. */
 const noop = (): void => {}
+
+/** Beispielfelder fuer den Konfliktdialog (F-CON-02): zwei abweichende Staende. */
+const CONFLICT_SAMPLE_FIELDS: readonly ConflictField[] = [
+  { key: 'notiz', label: 'Notiz', mine: 'Rechnung geprueft.', current: 'Rechnung noch offen.' },
+  { key: 'referenz', label: 'Externe Referenz', mine: 'RE-2026-0007', current: 'RE-2026-0006' },
+]
 
 interface Swatch {
   /** Name des Tokens, wie er in `styles/tokens.css` steht. */
@@ -334,6 +343,44 @@ function Catalog() {
               />
             </div>
           </div>
+        </div>
+      </Section>
+
+      <Section title="Dialoge">
+        <div className="flex flex-col gap-4">
+          <Row title="Dialog">
+            <Dialog
+              title="Beispiel-Dialog"
+              description="Zentriertes Panel am Desktop, im Touch-Modus bildschirmfuellend."
+              trigger={<Button variant="secondary">Dialog oeffnen</Button>}
+              footer={
+                <>
+                  <DialogClose>
+                    <Button variant="secondary" className="touch:w-full" onClick={noop}>
+                      Abbrechen
+                    </Button>
+                  </DialogClose>
+                  <Button className="touch:w-full" onClick={noop}>
+                    Speichern
+                  </Button>
+                </>
+              }
+            >
+              <p className="text-body text-text-primary">
+                Inhalt des Dialogs mit Radius 16 px am Desktop (F-DES-03) und sicherer Aktionsleiste unten im
+                Touch-Modus (F-MOB-06, F-MOB-12).
+              </p>
+            </Dialog>
+          </Row>
+
+          <Row title="Konfliktdialog">
+            <ConflictDialog
+              trigger={<Button variant="secondary">Konflikt anzeigen</Button>}
+              fields={CONFLICT_SAMPLE_FIELDS}
+              onTakeMine={noop}
+              onKeepCurrent={noop}
+            />
+          </Row>
         </div>
       </Section>
 

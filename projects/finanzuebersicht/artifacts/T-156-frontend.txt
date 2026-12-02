@@ -1,0 +1,7 @@
+# T-156 — python scripts/validate.py frontend
+
+# validate.py frontend
+
+[OK] frontend: Frontend lint/typecheck/test/build (Vite, React, TS, Tailwind v4, Vitest, T-116) - node_modules vorhanden, npm ci uebersprungen; lint, typecheck, test, build bestanden
+
+Ergebnis: bestanden

@@ -13,9 +13,9 @@
  *
  * Beim Scrollen nahe dem Listenende wird die naechste Seite nachgeladen; waehrend
  * des Nachladens zeigen Skeleton-Zeilen den Platz (F-DES-08). Die Zeilenauswahl
- * (Checkbox) haelt nur lokalen Zustand - eine Auswahlleiste mit Summe und Batch
- * folgt in M6. Ein Klick auf eine Zeile navigiert zur Detailroute des Kontos bzw.
- * der Gruppe.
+ * (Checkbox) speist die gemeinsame Auswahl (`features/selection`, F-SEL-01); die
+ * Zeilen tragen keine eigene Auswahl mehr. Ein Klick auf eine Zeile navigiert zur
+ * Detailroute des Kontos bzw. der Gruppe.
  *
  * Der virtuelle Bereich liegt nicht oben im Scrollbereich (Kopf, Auftraege und
  * Vormerkungen stehen davor); der Abstand wird als `scrollMargin` gemessen
@@ -85,19 +85,6 @@ export function TransactionList({ scope, showAccountName = false }: TransactionL
   const isTouch = useIsTouch()
   const { data, isPending, error, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useTransactionList(scope)
-  const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set<number>())
-
-  const toggle = useCallback((id: number, checked: boolean) => {
-    setSelected((previous) => {
-      const next = new Set(previous)
-      if (checked) {
-        next.add(id)
-      } else {
-        next.delete(id)
-      }
-      return next
-    })
-  }, [])
 
   const open = useCallback(
     (row: TransactionListRow) => {
@@ -143,6 +130,15 @@ export function TransactionList({ scope, showAccountName = false }: TransactionL
       index < items.length ? estimateSize(isTouch, items[index].type === 'day') : estimateSize(isTouch, false),
     overscan: 12,
     scrollMargin,
+    // Zeilenidentitaet ueber die Buchungs-ID statt den Index, damit Nachladen und
+    // Zeilenmarker die DOM-Knoten stabil halten (Improve-Eintrag T-132, F-BUC-06).
+    getItemKey: (index) => {
+      if (index >= items.length) {
+        return `skeleton-${index}`
+      }
+      const item = items[index]
+      return item.type === 'day' ? `day-${item.day}` : `row-${item.row.id}`
+    },
   })
 
   const virtualItems = virtualizer.getVirtualItems()
@@ -195,8 +191,6 @@ export function TransactionList({ scope, showAccountName = false }: TransactionL
           <PendingSection
             section={first.pending}
             currency={currency}
-            selected={selected}
-            onSelectChange={toggle}
             onOpen={open}
             showAccountName={showAccountName}
           />
@@ -261,8 +255,6 @@ export function TransactionList({ scope, showAccountName = false }: TransactionL
               <ul key={`row-${item.row.id}`} data-index={index} ref={virtualizer.measureElement} style={style}>
                 <TransactionRow
                   row={item.row}
-                  selected={selected.has(item.row.id)}
-                  onSelectChange={toggle}
                   onOpen={open}
                   accountName={showAccountName ? item.row.account_name : null}
                 />

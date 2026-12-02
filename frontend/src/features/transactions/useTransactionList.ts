@@ -6,20 +6,25 @@
  * seitenweise (`useInfiniteQuery`, `next_cursor`); das virtuelle Scrollen und
  * das Nachladen nahe dem Listenende liegen in `TransactionList.tsx` (F-BUC-06).
  *
- * In M5 gibt es noch keinen Zeitraum-Filter (M6); die Liste zeigt deshalb den
- * gesamten Bestand (`period=all`). Der Standardzeitraum der Suche waere 365 Tage
- * und wuerde aeltere Buchungen ausblenden, bevor der Nutzer den Filter bedienen
- * kann.
+ * In M6 stammen Zeitraum und Zusatzfilter aus dem Ansichtszustand in der URL
+ * (`features/view/useViewParams.ts`): `period` (Standard 365, F-SUC-04), `from`/
+ * `to`, `checked`/`reconciled` (F-ABS-04), `with_note` (F-SUC-07) und `q`
+ * (F-SUC-01) werden an die Listen-API durchgereicht. Die Sortierung gibt es nur
+ * in der flachen Trefferliste (T-148): die Tagesliste ist immer nach Buchungstag
+ * absteigend gruppiert (F-BUC-03), `sort`/`direction`/`scope` bleiben daher
+ * hier aussen vor.
  *
  * Die Abfrage haengt am zentralen Query-Key (`api/keys.ts`), damit SSE-Ereignisse
  * (F-UI-07, T-126) dieselbe Ressource invalidieren koennen.
  */
 
 import { useInfiniteQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 
 import { apiGet } from '../../api/client'
 import { queryKeys } from '../../api/keys'
 import type { TransactionListParams, TransactionListResponse, TransactionRow } from '../../api/types'
+import { useViewParams, type ViewState } from '../view/useViewParams'
 
 /** Bereich der Buchungsliste: ein Konto oder eine Gruppe (F-BUC-05). */
 export interface TransactionScope {
@@ -38,8 +43,38 @@ export type TransactionListItem =
   | { type: 'day'; day: string; sumCents: number; balanceEndCents: number }
   | { type: 'row'; day: string; row: TransactionRow }
 
-/** Anzeige-Parameter der Liste in M5 (kein Filter, gesamter Bestand). */
-const M5_LIST_PARAMS: TransactionListParams = { period: 'all' }
+/**
+ * Uebersetzt den Ansichtszustand in die Parameter der Buchungsliste
+ * (F-BUC-06, F-SUC-01/04/07, F-ABS-04).
+ *
+ * Reine Funktion (gleiche Eingabe -> gleiche Ausgabe), unabhaengig von React;
+ * geprueft in `useTransactionList.test.ts`. Weitergegeben werden `period` (immer,
+ * Standard 365), `from`/`to`, `checked`/`reconciled`, `with_note` und `q`; leere
+ * Werte entfallen, damit die URL kurz bleibt. `scope`, `sort` und `direction`
+ * gehoeren der flachen Trefferliste (T-148).
+ */
+export function listParamsFromView(state: ViewState): TransactionListParams {
+  const params: TransactionListParams = { period: state.period }
+  if (state.from !== null) {
+    params.from = state.from
+  }
+  if (state.to !== null) {
+    params.to = state.to
+  }
+  if (state.checked !== null) {
+    params.checked = state.checked
+  }
+  if (state.reconciled !== null) {
+    params.reconciled = state.reconciled
+  }
+  if (state.with_note) {
+    params.with_note = true
+  }
+  if (state.q !== '') {
+    params.q = state.q
+  }
+  return params
+}
 
 /** Baut den API-Pfad der Buchungsliste fuer den Bereich (F-BUC-01/05). */
 function transactionListPath(scope: TransactionScope): string {
@@ -90,14 +125,21 @@ export function flattenPages(pages: readonly TransactionListResponse[]): Transac
  *
  * `scope === null` deaktiviert die Abfrage (z. B. auf der Startseite ohne
  * gewaehltes Konto) - der Aufruf bleibt ueber alle Renderdurchlaeufe derselbe.
+ *
+ * Zeitraum und Zusatzfilter stammen aus dem Ansichtszustand der URL
+ * (`useViewParams`); die Parameter fliessen in Query-Key und Anfrage, damit ein
+ * Filterwechsel die Liste neu laedt (F-SUC-04/07, F-ABS-04).
  */
 export function useTransactionList(scope: TransactionScope | null) {
+  const { state } = useViewParams()
+  const params = useMemo(() => listParamsFromView(state), [state])
+
   const queryKey =
     scope === null
       ? queryKeys.transactions.root
       : scope.kind === 'account'
-        ? queryKeys.transactions.account(scope.id, M5_LIST_PARAMS)
-        : queryKeys.transactions.group(scope.id, M5_LIST_PARAMS)
+        ? queryKeys.transactions.account(scope.id, params)
+        : queryKeys.transactions.group(scope.id, params)
 
   return useInfiniteQuery({
     queryKey,
@@ -107,7 +149,7 @@ export function useTransactionList(scope: TransactionScope | null) {
         throw new Error('Kein Bereich fuer die Buchungsliste gewaehlt.')
       }
       return apiGet<TransactionListResponse>(transactionListPath(scope), {
-        query: { ...M5_LIST_PARAMS, cursor: pageParam },
+        query: { ...params, cursor: pageParam },
       })
     },
     getNextPageParam: (lastPage) => lastPage.next_cursor,

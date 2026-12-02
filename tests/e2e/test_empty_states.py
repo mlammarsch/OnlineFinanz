@@ -112,8 +112,9 @@ def test_konto_ohne_buchungen_zeigt_hinweis(e2e_server, desktop_page: Page) -> N
     expect(empty).to_be_visible()
     expect(empty).to_contain_text("Noch keine Buchungen")
     expect(desktop_page.get_by_test_id("empty-hint")).to_be_visible()
-    # Keine toten Schaltflaechen: Sync/Import folgen mit M6, der Hinweis ist Text.
-    expect(empty.locator("button")).to_have_count(0)
+    # Der naechste Schritt ist als echte Aktion vorhanden (Datei importieren,
+    # M6/F-IMP), kein toter Knopf; der Hinweistext bleibt Text.
+    expect(desktop_page.get_by_test_id("empty-import")).to_be_visible()
 
 
 def test_gruppe_ohne_konten_zeigt_hinweis(e2e_server, desktop_page: Page) -> None:

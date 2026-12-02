@@ -140,9 +140,13 @@ CONTRACT: dict[str, RouteContract] = {
         reason="Banken-Stammdaten zur BLZ samt Endpunkt-Kennzeichen, keine Vorbelegung (F-KTO-05a/10)",
     ),
     "/api/bank-accesses": RouteContract(
-        frozenset({"POST"}),
+        frozenset({"GET", "POST"}),
         kind="anlegen",
-        reason="Bankzugang anlegen; PIN nur bei store_pin verschluesselt, nie in Antwort/Log (F-KTO-05a, N-SEC-01)",
+        reason=(
+            "Bankzugaenge lesen (Name, Bank, store_pin/has_stored_pin, aktive Konten, Version); "
+            "Zugang anlegen mit PIN nur verschluesselt, nie in Antwort/Log (F-SYN-01/08, F-KTO-05a, N-SEC-01)"
+        ),
+        is_list=True,
     ),
     "/api/bank-accesses/{access_id}": RouteContract(
         frozenset({"PATCH"}),
@@ -163,6 +167,15 @@ CONTRACT: dict[str, RouteContract] = {
         frozenset({"GET"}),
         kind="lesen",
         reason="Buchungssuche mit Filter, Sortierung, Trefferzahl und Summe (F-SUC-01..07, F-ABS-04/05)",
+        is_list=True,
+    ),
+    "/api/search/selection": RouteContract(
+        frozenset({"GET"}),
+        kind="lesen",
+        reason=(
+            "Alle Treffer eines Filters als Auswahl-IDs mit Version und Betrag, "
+            "begrenzt auf api_max_batch_size (F-SEL-01, F-CON-02)"
+        ),
         is_list=True,
     ),
     "/api/accounts/{account_id}/transactions": RouteContract(

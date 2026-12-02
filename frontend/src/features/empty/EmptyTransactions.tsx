@@ -3,9 +3,11 @@
  *
  * Erscheint, wenn ein Konto oder eine Gruppe im gewaehlten Zeitraum keine
  * Buchungen hat (`TransactionList` bindet die Komponente bei leerer Liste ein).
- * Erklaerung und naechster sinnvoller Schritt sind reiner Text: Die Aktionen
- * "Jetzt synchronisieren" bzw. "Datei importieren" folgen mit M6, deshalb gibt
- * es hier bewusst keine Schaltflaechen (keine toten Knoepfe, F-UI-06).
+ * Erklaerung und naechster sinnvoller Schritt sind Text; bei einem Konto ohne
+ * Buchungen kommt fuer ein FinTS-Konto die Aktion "Jetzt synchronisieren" hinzu
+ * (F-SYN-02): Sie stoesst den Einzel-Sync an (`useStartAccountSync`). Fuer eine
+ * Gruppe oder ein Offline-Konto bleibt es beim reinen Text (keine toten
+ * Knoepfe, F-UI-06).
  *
  * Der Bereich ergibt sich aus der Route (`/konten/:accountId` bzw.
  * `/gruppen/:groupId`); fuer eine Gruppe ohne Konten zeigt die Komponente den
@@ -19,7 +21,10 @@ import { useParams } from 'react-router'
 
 import { apiGet } from '../../api/client'
 import { queryKeys } from '../../api/keys'
-import type { GroupListResponse } from '../../api/types'
+import type { AccountListResponse, GroupListResponse } from '../../api/types'
+import { Button } from '../../components/ui/Button'
+import { openImportWizard } from '../import/ImportWizard'
+import { useStartAccountSync } from '../sync/useSyncJobs'
 
 interface EmptyStateText {
   heading: string
@@ -59,8 +64,9 @@ function emptyStateText(isGroup: boolean, groupAccountCount: number | null): Emp
 }
 
 export function EmptyTransactions() {
-  const { groupId } = useParams()
+  const { accountId, groupId } = useParams()
   const isGroup = groupId !== undefined
+  const startSync = useStartAccountSync()
 
   // Kontenzahl der Gruppe fuer den Hinweis "Gruppe ohne Konten" (F-UI-06);
   // nur im Gruppenfall geladen.
@@ -69,6 +75,19 @@ export function EmptyTransactions() {
     queryFn: ({ signal }) => apiGet<GroupListResponse>('/api/groups', { signal }),
     enabled: isGroup,
   })
+
+  // FinTS-Konto des Leerzustands fuer die Aktion "Jetzt synchronisieren"
+  // (F-SYN-02); nur auf der Kontoroute geladen.
+  const accountsQuery = useQuery({
+    queryKey: queryKeys.accounts.list(),
+    queryFn: ({ signal }) => apiGet<AccountListResponse>('/api/accounts', { signal }),
+    enabled: !isGroup && accountId !== undefined,
+  })
+  const account =
+    !isGroup && accountId !== undefined
+      ? (accountsQuery.data?.items.find((item) => String(item.id) === accountId) ?? null)
+      : null
+  const canSync = account?.source === 'fints'
 
   const groupAccountCount =
     isGroup && groupsQuery.data !== undefined
@@ -94,6 +113,25 @@ export function EmptyTransactions() {
       <p data-testid="empty-hint" className="text-small text-text-secondary">
         {hint}
       </p>
+      {canSync ? (
+        <Button
+          data-testid="empty-sync"
+          onClick={() => {
+            void startSync(account.id)
+          }}
+        >
+          Jetzt synchronisieren
+        </Button>
+      ) : null}
+      {!isGroup && accountId !== undefined ? (
+        <Button
+          variant="secondary"
+          data-testid="empty-import"
+          onClick={() => openImportWizard({ accountId: Number(accountId) })}
+        >
+          Datei importieren
+        </Button>
+      ) : null}
     </section>
   )
 }

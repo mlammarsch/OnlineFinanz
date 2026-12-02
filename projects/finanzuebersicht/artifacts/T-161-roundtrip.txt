@@ -1,0 +1,6 @@
+﻿# validate.py roundtrip
+
+[OK] roundtrip: Roundtrip Datei-Import/-Export (JSON v1+Mehrkonto, CSV-Vorlage, Schema-Versionen; 0 neue bei Re-Import) - ROUNDTRIP_OK fixture=5 mehrkonto_reimport=5 mehrkonto_frisch=5 csv=2 schema=1
+
+Ergebnis: bestanden
+

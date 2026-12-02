@@ -193,7 +193,36 @@ Gate T-141), formatiert in Vierergruppen mit `amount-nums` (F-DES-01).
   zu. Der Aufklapp-Zustand liegt je Gruppe unter dem `localStorage`-Schluessel
   `finue.accounts.group.{id}` (F-KTO-03).
 - Beim Laden zeigen Skeletons die spaetere Form, ein Ladefehler wird mit
-  Klartext und Wiederholung gemeldet (F-DES-08). Bewusst ohne Sync-Symbol und
-  Kontomenue (M6/M7).
+  Klartext und Wiederholung gemeldet (F-DES-08). Der Kopf traegt seit M6 den
+  Sync-Anstoss (`SyncButton`, F-SYN-01/02); ein Kontomenue bleibt M7.
 - `tests/e2e/test_accounts_pane.py` prueft gegen Demo-Daten Gesamtsaldo, Karten,
   Gruppe auf/zu (mit gemerktem Zustand) und Navigation (Desktop und Mobil).
+
+## 12. Interaktionen M6 (F-SUC, F-SEL, F-SYN, F-IMP, F-EXP, F-CON)
+
+Die M6-Interaktionen liegen in eigenen Merkmalen unter `frontend/src/features/`.
+Alle Flaechen nutzen nur Design-Tokens (F-DES-09), Symbole aus Lucide (F-DES-07)
+und sind im Touch-Modus mindestens 48 px gross (F-MOB-02).
+
+- **Listen-Toolbar** (`features/toolbar/ListToolbar.tsx`): Suchfeld, Zeitraum,
+  Filter (geprueft/abgestimmt/Notiz/Status) und Sortierung; der Ansichtszustand
+  liegt in der URL (`features/view/useViewParams.ts`, F-EXP-02). Im Touch-Modus
+  oeffnen Filter und Sortierung als Bottom-Sheet (`AdaptiveMenu`, F-MOB-06).
+- **Trefferliste** (`features/search/SearchResults.tsx`): flache Liste bei
+  Suchbegriff oder abweichender Sortierung (`GET /api/search`, F-SUC-01..03).
+- **Auswahl** (`features/selection/`): Kontrollkaestchen je Zeile (F-SEL-01),
+  Auswahlleiste (Desktop ueber der Liste, Touch unten fixiert am sicheren Bereich,
+  F-SEL-02/F-MOB-12) und Auswahl-Detailbereich mit Summe und Batch-Aktionen
+  (F-DET-02/F-SEL-03/F-CON-03).
+- **Dialoge**: Export (`features/export/ExportDialog.tsx`, im Touch-Modus
+  bildschirmfuellend, F-EXP-01/F-MOB-13), Import-Assistent
+  (`features/import/ImportWizard.tsx`, F-IMP-01..07), Sync-Status mit PIN- und
+  TAN-Dialog (`features/sync/`, F-SYN-01/02/04/08) und der 409-Konfliktdialog mit
+  beiden Staenden (`components/ui/ConflictDialog.tsx`, F-CON-02). Geheimnisse
+  (PIN, TAN) werden nie in URL oder Browser-Speicher abgelegt (N-SEC-02).
+- **Abstimmung** (`features/reconciliation/ReconciliationSummary.tsx`): Kopf und
+  "abgestimmt"-Kennzeichen je Zeile (F-ABS-02..05).
+
+Verifikation: Die Browser-E2E-Tests unter `tests/e2e/m6` (Block `e2e-m6`) decken
+die Interaktionen ab; die Kontrastwerte prueft
+`frontend/src/styles/contrast.test.ts`.

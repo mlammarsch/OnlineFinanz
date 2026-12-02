@@ -17,11 +17,12 @@ import { queryKeys } from './keys'
 import { invalidateForEvent, parseSseEvent } from '../hooks/useServerEvents'
 
 describe('eventToQueryKeys je Ereignisart (F-UI-07, F-CON-04)', () => {
-  it('transaction.changed invalidiert Buchungen, Konten, Gruppen und Details', () => {
+  it('transaction.changed invalidiert Buchungen, Konten, Gruppen, Abstimmung und Details', () => {
     expect(eventToQueryKeys('transaction.changed', { transaction: 7, account: 3 })).toEqual([
       queryKeys.transactions.root,
       queryKeys.accounts.root,
       queryKeys.groups.root,
+      queryKeys.reconciliation.root,
       queryKeys.transactions.detail(7),
       queryKeys.accounts.detail(3),
     ])
@@ -32,24 +33,27 @@ describe('eventToQueryKeys je Ereignisart (F-UI-07, F-CON-04)', () => {
       queryKeys.transactions.root,
       queryKeys.accounts.root,
       queryKeys.groups.root,
+      queryKeys.reconciliation.root,
     ])
   })
 
-  it('account.changed invalidiert Konten, Gruppen, Auftraege, App-Info und Detail', () => {
+  it('account.changed invalidiert Konten, Gruppen, Auftraege, App-Info, Abstimmung und Detail', () => {
     expect(eventToQueryKeys('account.changed', { account: 5 })).toEqual([
       queryKeys.accounts.root,
       queryKeys.groups.root,
       queryKeys.standingOrders.root,
       queryKeys.appInfo(),
+      queryKeys.reconciliation.root,
       queryKeys.accounts.detail(5),
     ])
   })
 
-  it('group.changed invalidiert Gruppen, Konten, App-Info und Detail', () => {
+  it('group.changed invalidiert Gruppen, Konten, App-Info, Abstimmung und Detail', () => {
     expect(eventToQueryKeys('group.changed', { group: 2 })).toEqual([
       queryKeys.groups.root,
       queryKeys.accounts.root,
       queryKeys.appInfo(),
+      queryKeys.reconciliation.root,
       queryKeys.groups.detail(2),
     ])
   })
@@ -61,23 +65,26 @@ describe('eventToQueryKeys je Ereignisart (F-UI-07, F-CON-04)', () => {
       queryKeys.transactions.root,
       queryKeys.standingOrders.root,
       queryKeys.appInfo(),
+      queryKeys.reconciliation.root,
     ])
   })
 
-  it('duplicate.changed invalidiert Buchungen, Konten und Gruppen', () => {
+  it('duplicate.changed invalidiert Buchungen, Konten, Gruppen und Abstimmung', () => {
     expect(eventToQueryKeys('duplicate.changed', { decision: 4 })).toEqual([
       queryKeys.transactions.root,
       queryKeys.accounts.root,
       queryKeys.groups.root,
+      queryKeys.reconciliation.root,
     ])
   })
 
-  it('import.finished invalidiert Buchungen, Konten, Gruppen und Auftraege', () => {
+  it('import.finished invalidiert Buchungen, Konten, Gruppen, Auftraege und Abstimmung', () => {
     expect(eventToQueryKeys('import.finished', { run: 9 })).toEqual([
       queryKeys.transactions.root,
       queryKeys.accounts.root,
       queryKeys.groups.root,
       queryKeys.standingOrders.root,
+      queryKeys.reconciliation.root,
     ])
   })
 
@@ -88,6 +95,7 @@ describe('eventToQueryKeys je Ereignisart (F-UI-07, F-CON-04)', () => {
         queryKeys.accounts.root,
         queryKeys.transactions.root,
         queryKeys.standingOrders.root,
+        queryKeys.reconciliation.root,
       ])
     },
   )

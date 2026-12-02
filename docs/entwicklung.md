@@ -64,6 +64,20 @@ Der Block `frontend` in `scripts/validate.py` fuehrt diese vier Schritte aus und
 stellt die Abhaengigkeiten nur bei fehlendem `frontend/node_modules` per `npm ci`
 aus dem Lockfile her.
 
+## Unit-Tests
+
+```powershell
+uv run pytest tests/unit -q   # Unit-Tests direkt (Projektwurzel)
+```
+
+Der Block `unit` in `scripts/validate.py` umfasst mit M6 ueber 1600 Tests und
+ueberschreitet sequenziell das Harness-VERIFY_TIMEOUT von 300 s. Er teilt die
+gesammelten Testdateien daher auf vier Gruppen und faehrt sie gleichzeitig (je
+Gruppe ein pytest-Prozess mit eigenem `tmp_path`, ohne Cache-Provider); die
+Abdeckung bleibt vollstaendig. Die Browser-E2E-Bloecke `e2e` und `e2e-m6` fahren
+aus demselben Grund in fuenf parallelen Gruppen (Konstante
+`E2E_PARALLEL_GROUPS` in `scripts/validate.py`).
+
 ## E2E-Tests (Browser)
 
 Die Browser-E2E-Tests laufen mit pytest-playwright gegen Chromium (Desktop
@@ -84,6 +98,28 @@ und dem gebauten `frontend/dist`; die Infrastruktur (Server, Desktop-/Mobil-Fixt
 Demo-Daten, Netzwerkwaechter) liegt in `tests/e2e/conftest.py`. Das Frontend wird
 einmal je Sitzung gebaut, wenn `frontend/dist` fehlt oder aelter als `src` ist. Ein
 Standardlauf deselektiert die E2E-Tests (`addopts`); sie laufen nur auf Anforderung.
+
+## E2E-Tests M6 (Interaktion)
+
+Die M6-Browser-Tests liegen getrennt unter `tests/e2e/m6` und laufen ueber den
+eigenen Block `e2e-m6`; der M5-Block `e2e` sammelt dieses Verzeichnis nicht mit
+(`--ignore=tests/e2e/m6`), damit jeder Befehl unter dem Harness-VERIFY_TIMEOUT
+bleibt.
+
+```powershell
+python scripts/validate.py e2e-m6    # M6-Browser-E2E (Block e2e-m6)
+```
+
+Die Infrastruktur in `tests/e2e/conftest.py` macht den Testserver indirekt
+parametrisierbar: `{"dev_mode": False}` startet die Variante ohne Entwicklungsmodus
+(keine Demo-Aktion, F-UI-05), `{"script": "sync_tan"}` waehlt das Fake-FinTS-Skript.
+Nur der FinTS-Client ist der Fake (`tests/e2e/app_factory.py`,
+`tests/fixtures/fints_fake.py`, Skripte u. a. `happy_path`, `sync_tan`, `app_tan`,
+`bank_error`); es gibt keinen Netzwerkzugriff auf Banken und keine echten
+Zugangsdaten (D8, N-SEC-01/02). Der Konsolenwaechter meldet jeden Konsolen- und
+Seitenfehler sowie jede Anfrage an einen fremden Host als Testfehler; die erwartete
+409-Ressourcenmeldung gibt ein Test nur ueber die Fixture `allow_conflict_console`
+frei (Improve-Eintrag T-130).
 
 ## Produktionsbetrieb
 

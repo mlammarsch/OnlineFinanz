@@ -101,7 +101,7 @@ def test_gruppenkopf_gestapelte_icons_name_summe_und_kontenzahl(
     with httpx.Client(base_url=e2e_server.base_url, timeout=30.0) as client:
         group_id, group_amount = _create_two_account_group(client)
 
-    desktop_page.goto(f"{e2e_server.base_url}/gruppen/{group_id}", wait_until="load")
+    desktop_page.goto(f"{e2e_server.base_url}/gruppen/{group_id}?period=all", wait_until="load")
 
     head = desktop_page.get_by_test_id("transactions-head")
     expect(head).to_be_visible()
@@ -124,7 +124,7 @@ def test_zeilen_beider_konten_tragen_kontokennzeichnung(e2e_server, desktop_page
     with httpx.Client(base_url=e2e_server.base_url, timeout=30.0) as client:
         group_id, _ = _create_two_account_group(client)
 
-    desktop_page.goto(f"{e2e_server.base_url}/gruppen/{group_id}", wait_until="load")
+    desktop_page.goto(f"{e2e_server.base_url}/gruppen/{group_id}?period=all", wait_until="load")
     expect(desktop_page.get_by_test_id("transactions-head")).to_be_visible()
 
     labels = _account_labels(desktop_page)
@@ -149,7 +149,7 @@ def test_tagessaldo_der_ersten_tagesgruppe_laut_api(e2e_server, desktop_page: Pa
         group_id, _ = _create_two_account_group(client)
         first_day = client.get(f"/api/groups/{group_id}/transactions", params={"period": "all"}).json()["days"][0]
 
-    desktop_page.goto(f"{e2e_server.base_url}/gruppen/{group_id}", wait_until="load")
+    desktop_page.goto(f"{e2e_server.base_url}/gruppen/{group_id}?period=all", wait_until="load")
 
     day = desktop_page.get_by_test_id("day-group").first
     expect(day).to_be_visible()
@@ -166,7 +166,7 @@ def test_klick_auf_zeile_navigiert_zur_gruppen_detailroute(
     with httpx.Client(base_url=e2e_server.base_url, timeout=30.0) as client:
         group_id, _ = _create_two_account_group(client)
 
-    desktop_page.goto(f"{e2e_server.base_url}/gruppen/{group_id}", wait_until="load")
+    desktop_page.goto(f"{e2e_server.base_url}/gruppen/{group_id}?period=all", wait_until="load")
     row = desktop_page.get_by_test_id("transaction-row").first
     expect(row).to_be_visible()
     row.locator("button").first.click()

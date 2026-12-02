@@ -34,6 +34,7 @@ BLOCKS = [
     "smoke",
     "perf",
     "e2e",
+    "e2e-m6",
     "api-e2e",
     "mcp",
     "concurrency",
@@ -265,8 +266,44 @@ def check_types() -> Result:
 
 
 def check_unit() -> Result:
-    """pytest: Unit-Tests."""
-    return run_external(["uv", "run", "pytest", "tests/unit", "-q"])
+    """pytest: Unit-Tests, in parallelen Gruppen unter dem Harness-VERIFY_TIMEOUT.
+
+    Die Suite umfasst mit M6 ueber 1600 Tests; sequenziell ueberschreitet sie das
+    Harness-VERIFY_TIMEOUT von 300 s (T-140: 1660 in 227 s, T-161: 1692 in 315 s).
+    Der Block teilt die gesammelten Testdateien daher auf
+    :data:`UNIT_PARALLEL_GROUPS` Gruppen und faehrt sie gleichzeitig (je Gruppe ein
+    pytest-Prozess mit eigenem ``tmp_path`` und ohne Cache-Provider). Die Abdeckung
+    bleibt vollstaendig; die Wanduhrzeit sinkt auf rund 1/Gruppen. Der Exit-Code
+    aller Gruppen entscheidet.
+    """
+
+    try:
+        collected = _run_pytest([*_unit_plan(), "--collect-only", "-q"])
+        if collected.returncode != 0:
+            detail = (collected.stderr.strip() or collected.stdout.strip()).splitlines()
+            return False, f"Sammellauf Exit {collected.returncode}: {detail[-1] if detail else 'keine Ausgabe'}"
+        count = sum(1 for line in collected.stdout.splitlines() if "::" in line)
+        if count < 1:
+            return False, "keine Unit-Tests gesammelt"
+        files = _collected_test_files(collected.stdout)
+        if not files:
+            return False, "keine Unit-Testdateien gesammelt"
+
+        groups = [files[index::UNIT_PARALLEL_GROUPS] for index in range(UNIT_PARALLEL_GROUPS)]
+        groups = [group for group in groups if group]
+        if len(groups) > 1:
+            from concurrent.futures import ThreadPoolExecutor
+
+            with ThreadPoolExecutor(max_workers=len(groups)) as pool:
+                results = list(pool.map(_run_unit_files, groups))
+        else:
+            results = [_run_unit_files(group) for group in groups]
+        for proc in results:
+            if proc.returncode != 0:
+                return _run_failure(proc)
+    except Exception as exc:  # Pruefung darf nie still abbrechen
+        return False, f"Fehler beim Ausfuehren: {exc!r}"
+    return True, f"{count} gesammelt; gruen ({len(groups)} parallele Gruppen)"
 
 
 def check_smoke() -> Result:
@@ -635,10 +672,15 @@ FRONTEND_CHECK: tuple[str, Callable[[], Result]] = (
 # auf etwa 1/Gruppen. Vorab laeuft EINE Datei sequenziell, damit der
 # sitzungs-scoped Frontend-Bau genau einmal geschieht (kein Bau-Rennen zweier
 # Prozesse).
-E2E_PARALLEL_GROUPS = 3
+E2E_PARALLEL_GROUPS = 5
+
+# Verzeichnis der M6-Browser-E2E-Tests (T-142). Der M5-Block ``e2e`` schliesst es
+# per ``--ignore`` aus, damit beide Bloecke unter dem Harness-VERIFY_TIMEOUT
+# bleiben; der M6-Block ``e2e-m6`` faehrt genau dieses Verzeichnis.
+E2E_M6_DIR = "tests/e2e/m6"
 
 
-def _e2e_test_files(collected_stdout: str) -> list[str]:
+def _collected_test_files(collected_stdout: str) -> list[str]:
     """Testdateien in Sammelreihenfolge aus der ``--collect-only``-Ausgabe."""
     files: list[str] = []
     for line in collected_stdout.splitlines():
@@ -655,26 +697,63 @@ def _run_e2e_files(files: list[str]) -> subprocess.CompletedProcess[str]:
     return _run_pytest(["uv", "run", "pytest", "-m", "e2e", "-p", "no:cacheprovider", "-q", *files])
 
 
-def _e2e_failure(proc: subprocess.CompletedProcess[str]) -> Result:
-    """Fehlermeldung aus einem roten E2E-Lauf."""
-    summary_lines = [line for line in proc.stdout.strip().splitlines() if line.strip()]
-    summary = summary_lines[-1] if summary_lines else "keine Ausgabe"
-    detail = (proc.stderr.strip() or proc.stdout.strip()).splitlines()
-    return False, f"Exit {proc.returncode}: {detail[-1] if detail else summary}"
+# Der Unit-Block (``tests/unit``) umfasst mit M6 ueber 1600 Tests. Sequenziell
+# ueberschreitet er das Harness-VERIFY_TIMEOUT von 300 s; der Block teilt die
+# Dateien daher auf :data:`UNIT_PARALLEL_GROUPS` Gruppen und faehrt sie
+# gleichzeitig (je Gruppe ein pytest-Prozess mit eigenem ``tmp_path`` und ohne
+# Cache-Provider). Die Abdeckung bleibt vollstaendig.
+UNIT_PARALLEL_GROUPS = 4
 
 
-def check_e2e() -> Result:
-    """Browser-E2E mit pytest-playwright/Chromium, Desktop und Mobil (T-122, D7).
+def _unit_plan() -> list[str]:
+    """pytest-Plan des Unit-Blocks (``tests/unit``)."""
+    return ["uv", "run", "pytest", "tests/unit"]
 
-    Referenziert F-UI-01 (Grundlayout laedt), F-MOB-15 (mobile Ansicht mit Touch)
-    und F-UI-05 (Demo-Daten laden). Fuehrt die Browser-E2E-Tests (pytest-Marker
-    ``e2e``) unter ``tests/e2e`` aus und verlangt mindestens einen gesammelten
-    Test; der Exit-Code der Tests entscheidet. Chromium muss lokal installiert
-    sein (``uv run playwright install chromium``). Die Dateien laufen in
-    :data:`E2E_PARALLEL_GROUPS` Gruppen gleichzeitig, damit der Block unter dem
-    Harness-VERIFY_TIMEOUT bleibt.
+
+def _run_unit_files(files: list[str]) -> subprocess.CompletedProcess[str]:
+    """Unit-Testdateien ausfuehren; Cache-Provider aus (parallele Prozesse)."""
+    return _run_pytest(["uv", "run", "pytest", "-p", "no:cacheprovider", "-q", *files])
+
+
+def _run_failure(proc: subprocess.CompletedProcess[str]) -> Result:
+    """Fehlermeldung aus einem roten Lauf (E2E oder Unit).
+
+    Nennt die roten Tests (``FAILED``/``ERROR``-Zeilen aus der pytest-Kurzfassung),
+    falls vorhanden; sonst die letzte Ausgabezeile. So bleibt der Befund auch in
+    der einzeiligen ``[FEHLER]``-Meldung sichtbar (Improve-Eintrag T-084/T-161).
     """
-    plan = ["uv", "run", "pytest", "-m", "e2e", "tests/e2e"]
+
+    lines = [line.strip() for line in proc.stdout.strip().splitlines() if line.strip()]
+    summary = lines[-1] if lines else "keine Ausgabe"
+    failing = [line for line in lines if line.startswith(("FAILED", "ERROR"))]
+    detail = "; ".join(failing[:10]) if failing else summary
+    if failing:
+        return False, f"Exit {proc.returncode}: {summary} -> {detail}"
+    return False, f"Exit {proc.returncode}: {detail}"
+
+
+def _e2e_plan(directory: str, *, ignore_m6: bool = False) -> list[str]:
+    """pytest-Plan eines Browser-E2E-Blocks (T-122, T-142).
+
+    ``ignore_m6`` schliesst das Verzeichnis :data:`E2E_M6_DIR` aus, damit der
+    M5-Block ``e2e`` die M6-Tests nicht mitsammelt; der Block ``e2e-m6`` setzt
+    ``directory`` auf genau dieses Verzeichnis.
+    """
+    plan = ["uv", "run", "pytest", "-m", "e2e"]
+    if ignore_m6:
+        plan.append(f"--ignore={E2E_M6_DIR}")
+    plan.append(directory)
+    return plan
+
+
+def _run_e2e_block(plan: list[str], *, label: str, empty_label: str) -> Result:
+    """Einen Browser-E2E-Lauf mit Warmlauf und parallelen Gruppen ausfuehren.
+
+    Gemeinsame Umsetzung der Bloecke ``e2e`` (T-122) und ``e2e-m6`` (T-142):
+    Sammellauf, mindestens ein Test, ein sequenzieller Warmlauf (baut das
+    Frontend einmal je Sitzung) und anschliessend parallele Gruppen, damit der
+    Block unter dem Harness-VERIFY_TIMEOUT bleibt. Der Exit-Code entscheidet.
+    """
     try:
         collected = _run_pytest([*plan, "--collect-only", "-q"])
         if collected.returncode != 0:
@@ -682,15 +761,15 @@ def check_e2e() -> Result:
             return False, f"Sammellauf Exit {collected.returncode}: {detail[-1] if detail else 'keine Ausgabe'}"
         count = sum(1 for line in collected.stdout.splitlines() if "::" in line)
         if count < 1:
-            return False, "keine E2E-Tests gesammelt"
-        files = _e2e_test_files(collected.stdout)
+            return False, f"keine {empty_label} gesammelt"
+        files = _collected_test_files(collected.stdout)
         if not files:
-            return False, "keine E2E-Testdateien gesammelt"
+            return False, f"keine {empty_label}-Testdateien gesammelt"
 
         # Warmlauf: baut das Frontend einmal (sitzungs-scoped) ueber die erste Datei.
         warmup = _run_e2e_files(files[:1])
         if warmup.returncode != 0:
-            return _e2e_failure(warmup)
+            return _run_failure(warmup)
 
         rest = files[1:]
         groups = [rest[index::E2E_PARALLEL_GROUPS] for index in range(E2E_PARALLEL_GROUPS)]
@@ -704,15 +783,60 @@ def check_e2e() -> Result:
             results = [_run_e2e_files(group) for group in groups]
         for proc in results:
             if proc.returncode != 0:
-                return _e2e_failure(proc)
+                return _run_failure(proc)
     except Exception as exc:  # Pruefung darf nie still abbrechen
         return False, f"Fehler beim Ausfuehren: {exc!r}"
-    return True, f"{count} gesammelt; Desktop und Mobil gruen (1 Warmlauf + {len(groups)} parallele Gruppen)"
+    return True, f"{count} gesammelt; {label} gruen (1 Warmlauf + {len(groups)} parallele Gruppen)"
+
+
+def check_e2e() -> Result:
+    """Browser-E2E mit pytest-playwright/Chromium, Desktop und Mobil (T-122, D7).
+
+    Referenziert F-UI-01 (Grundlayout laedt), F-MOB-15 (mobile Ansicht mit Touch)
+    und F-UI-05 (Demo-Daten laden). Fuehrt die Browser-E2E-Tests (pytest-Marker
+    ``e2e``) unter ``tests/e2e`` aus (ohne :data:`E2E_M6_DIR`, T-142) und verlangt
+    mindestens einen gesammelten Test; der Exit-Code der Tests entscheidet.
+    Chromium muss lokal installiert sein (``uv run playwright install chromium``).
+    Die Dateien laufen in :data:`E2E_PARALLEL_GROUPS` Gruppen gleichzeitig, damit
+    der Block unter dem Harness-VERIFY_TIMEOUT bleibt.
+    """
+
+    return _run_e2e_block(
+        _e2e_plan("tests/e2e", ignore_m6=True),
+        label="Desktop und Mobil",
+        empty_label="E2E-Tests",
+    )
 
 
 E2E_CHECK: tuple[str, Callable[[], Result]] = (
     "Browser-E2E pytest-playwright/Chromium, Desktop und Mobil (D7, F-UI-01, F-MOB-15, T-122)",
     check_e2e,
+)
+
+
+def check_e2e_m6() -> Result:
+    """Browser-E2E der M6-Interaktion unter ``tests/e2e/m6`` (T-142, D7).
+
+    Referenziert F-UI-01 (Startseite laedt), F-MOB-15 (mobile Ansicht), F-UI-05
+    (Demo-Aktion nur im Entwicklungsmodus) sowie die M6-Nahtstellen Suche,
+    Auswahl, Sync/TAN, Import/Export und Konfliktdialog. Fuehrt die Browser-E2E-
+    Tests (pytest-Marker ``e2e``) genau unter :data:`E2E_M6_DIR` aus und verlangt
+    mindestens einen gesammelten Test; der Exit-Code entscheidet. Der Block bleibt
+    getrennt vom M5-Block ``e2e``, damit jeder Befehl unter dem Harness-
+    VERIFY_TIMEOUT bleibt; die Dateien laufen in :data:`E2E_PARALLEL_GROUPS`
+    Gruppen gleichzeitig.
+    """
+
+    return _run_e2e_block(
+        _e2e_plan(E2E_M6_DIR),
+        label="M6",
+        empty_label="M6-E2E-Tests",
+    )
+
+
+E2E_M6_CHECK: tuple[str, Callable[[], Result]] = (
+    "Browser-E2E M6 unter tests/e2e/m6 (D7, T-142)",
+    check_e2e_m6,
 )
 
 STAGE_M4: list[tuple[str, Callable[[], Result]]] = [
@@ -732,6 +856,16 @@ STAGE_M5: list[tuple[str, Callable[[], Result]]] = [
     E2E_CHECK,
 ]
 
+# M6-Pruefungen: der M6-Browser-E2E-Block (T-142) unter ``tests/e2e/m6``. Der
+# M5-Block ``e2e`` sammelt dieses Verzeichnis nicht mit (``--ignore``), damit
+# beide Bloecke getrennt und unter dem Harness-VERIFY_TIMEOUT laufen; STAGE_M6
+# weist ihn fuer die Abnahme ``validate.py m6`` explizit aus. lint, types, unit,
+# smoke, integration, roundtrip, perf, concurrency, api-e2e, frontend und e2e
+# liefern die m0..m5-Stufen, die run_stage kumulativ vor m6 ausfuehrt.
+STAGE_M6: list[tuple[str, Callable[[], Result]]] = [
+    E2E_M6_CHECK,
+]
+
 # Umgesetzte Stufen. Neue Stufen mit dem jeweiligen Milestone hier eintragen.
 # Die m<n>-Kette haengt run_stage selbst an; die Eintraege enthalten daher nur
 # die Stufe selbst, sonst laufen m0/m1-Checks doppelt.
@@ -742,11 +876,13 @@ IMPLEMENTED: dict[str, list[tuple[str, Callable[[], Result]]]] = {
     "m3": STAGE_M3,
     "m4": STAGE_M4,
     "m5": STAGE_M5,
+    "m6": STAGE_M6,
     "roundtrip": [ROUNDTRIP_CHECK],
     "perf": [PERF_CHECK],
     "concurrency": [CONCURRENCY_CHECK],
     "api-e2e": [API_E2E_CHECK],
     "e2e": [E2E_CHECK],
+    "e2e-m6": [E2E_M6_CHECK],
     "frontend": [FRONTEND_CHECK],
 }
 

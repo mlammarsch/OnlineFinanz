@@ -132,3 +132,63 @@ def test_design_ohne_dev_mode_nicht_erreichbar(e2e_server, desktop_page: Page) -
     expect(desktop_page.get_by_text("ist nur im Entwicklungsmodus verfuegbar", exact=False)).to_be_visible()
     expect(desktop_page.get_by_test_id("design-catalog")).to_have_count(0)
     expect(desktop_page.get_by_role("link", name="Zurueck zur Startseite")).to_be_visible()
+
+
+def test_design_dialoge_und_konfliktdialog(e2e_server, desktop_page: Page) -> None:
+    """``/design`` zeigt Dialog und Konfliktdialog mit beiden Staenden (F-CON-02, F-DES-10).
+
+    Auf der Designseite (T-128, F-DES-10) stehen der generische Dialog-Baustein
+    und der Konfliktdialog als Ausloeser. Der Test oeffnet beide im echten Browser
+    gegen den echten Server:
+
+    - der Dialog oeffnet sich als modales Fenster mit Titel und Aktionsleiste und
+      schliesst per Escape (F-DES-03, F-MOB-12),
+    - der Konfliktdialog nennt den Klartext 'Wurde zwischenzeitlich auf einem
+      anderen Geraet geaendert' und zeigt je abweichendem Feld 'Ihr Stand' und
+      'Aktueller Stand' nebeneinander sowie die beiden Auswahl-Schaltflaechen
+      'Meinen Stand uebernehmen' und 'Aktuellen Stand behalten' (F-CON-02).
+
+    Es gibt keinen Bankzugriff und keine echten Zugangsdaten (D8, N-SEC-01/02);
+    der Netzwerk-/Fehlerwaechter der Page-Fixture bleibt aktiv.
+    """
+
+    desktop_page.emulate_media(color_scheme="light")
+    desktop_page.goto(_design_url(e2e_server.base_url), wait_until="load")
+    desktop_page.get_by_test_id("design-catalog").wait_for()
+
+    light = desktop_page.get_by_test_id("design-light")
+    expect(light.get_by_text("Dialoge", exact=True)).to_be_visible()
+
+    # Generischer Dialog: Ausloeser oeffnet ein modales Fenster mit Titel und
+    # Aktionsleiste; Escape schliesst es wieder (F-DES-03).
+    light.get_by_role("button", name="Dialog oeffnen").click()
+    dialog = desktop_page.get_by_role("dialog")
+    expect(dialog).to_be_visible()
+    expect(dialog.get_by_text("Beispiel-Dialog", exact=True)).to_be_visible()
+    expect(dialog.get_by_role("button", name="Abbrechen")).to_be_visible()
+    expect(dialog.get_by_role("button", name="Speichern")).to_be_visible()
+    desktop_page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+
+    # Konfliktdialog: Klartext, beide Staende je Feld und die beiden Auswahlen
+    # (F-CON-02).
+    light.get_by_role("button", name="Konflikt anzeigen").click()
+    conflict = desktop_page.get_by_role("dialog")
+    expect(conflict).to_be_visible()
+    expect(
+        conflict.get_by_text("Wurde zwischenzeitlich auf einem anderen Geraet geaendert.", exact=True)
+    ).to_be_visible()
+
+    # Zwei abweichende Felder, je "Ihr Stand" und "Aktueller Stand" (F-CON-02).
+    expect(conflict.get_by_text("Ihr Stand", exact=True)).to_have_count(2)
+    expect(conflict.get_by_text("Aktueller Stand", exact=True)).to_have_count(2)
+    expect(conflict.get_by_text("Notiz", exact=True)).to_be_visible()
+    expect(conflict.get_by_text("Externe Referenz", exact=True)).to_be_visible()
+    expect(conflict.get_by_text("Rechnung geprueft.", exact=True)).to_be_visible()
+    expect(conflict.get_by_text("Rechnung noch offen.", exact=True)).to_be_visible()
+    expect(conflict.get_by_role("button", name="Meinen Stand uebernehmen")).to_be_visible()
+    expect(conflict.get_by_role("button", name="Aktuellen Stand behalten")).to_be_visible()
+
+    # "Aktuellen Stand behalten" schliesst den Dialog (Serverstand bleibt).
+    conflict.get_by_role("button", name="Aktuellen Stand behalten").click()
+    expect(conflict).to_have_count(0)

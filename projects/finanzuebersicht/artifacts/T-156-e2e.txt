@@ -1,0 +1,13 @@
+# T-156 — uv run pytest tests/e2e/m6/test_import_mapping.py -m e2e -q
+
+...                                                                      [100%]
+============================= warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  ... StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated ...
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+3 passed, 1 warning in 19.36s
+
+Tests:
+- test_zuordnung_manuell_und_pflichtfeld_gate (F-IMP-03)
+- test_soll_haben_und_vorzeichenumkehr (F-IMP-03)
+- test_vorlage_speichern_und_vorschlagen (F-IMP-05)

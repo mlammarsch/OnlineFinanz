@@ -13,8 +13,7 @@ gegen F-MOB-02, F-MOB-03 und F-MOB-04:
   Ziele in derselben Zeile halten mindestens 8 px Abstand; die zwei
   Kennzeichen-Schaltflaechen einer Buchungszeile bilden eine bewusst engere
   Gruppe (``row-markers``, 4 px), alle uebrigen Nachbarn stehen 8 px auseinander.
-- **F-MOB-03** Buchungszeile mindestens 64 px hoch; Kontokarte mindestens 72 px
-  (letzteres nur, sobald die Kontenliste vorliegt - siehe Hinweis unten).
+- **F-MOB-03** Buchungszeile mindestens 64 px hoch; Kontokarte mindestens 72 px.
 - **F-MOB-04** Eingabefelder mindestens 16 px Schrift.
 
 Gemessen werden die Flaechen aus dem DoD: Startseite (leere Datenbank),
@@ -25,14 +24,10 @@ Der Netzwerk-/Konsolenwaechter der ``mobile_page``-Fixture meldet fremde
 Anfragen und Fehler als Testfehler; es gibt keinen echten Bankzugriff (D8,
 N-SEC-02).
 
-Hinweis zur Kontenliste: In diesem Stand ist ``routes/AccountsPane.tsx`` noch der
-T-136-Leerzustand (Startseite ohne Konten) bzw. dessen Platzhalter (Skeleton);
-die eigentliche Kontenliste folgt mit T-127 und ist nicht Teil dieses Branches.
-Die Messung der Kontenliste erfasst daher den Kontenbereich und die App-Leiste;
-sobald T-127 gemergt ist, greift derselbe Test automatisch auch fuer die
-Kontokarten (``a[href^="/konten/"]`` -> Hoehe >= 72 px, F-MOB-03). Der fehlende
-Kontokarten-Nachweis ist in den Bau-/Messnotizen (``artifacts/T-139-build.md``)
-und im Handoff des Laufs als Befund vermerkt.
+Der Demo-Bestand liegt 2024 und faellt aus dem seit M6 gueltigen
+Standardzeitraum (365 Tage, F-SUC-04); die Buchungsliste wird daher mit
+``?period=all`` geoeffnet. Die Kontenliste (T-127) ist vorhanden, daher wird die
+Kontokarte (``a[href^="/konten/"]`` -> Hoehe >= 72 px, F-MOB-03) mitgemessen.
 """
 
 from __future__ import annotations
@@ -92,6 +87,11 @@ _MEASURE_JS = r"""
     // "Abgestimmt" bei einer vorgemerkten Buchung, F-ABS-01).
     if (el.matches(':disabled') || el.querySelector(':disabled') !== null) continue;
     if (el.closest('[aria-disabled="true"]') !== null) continue;
+    // Die M6-Auswahlleiste ist eine eigene, in tests/e2e/m6 (test_selection,
+    // test_m6_mobile) gepruefte Flaeche und kein M5-Ziel. Ihre Unterkante liegt
+    // laut M6 innerhalb von 2 px an der Liste (F-MOB-12); sie ist damit eine
+    // feste Grenze wie der Viewport-Rand und kein verbotener Verdecker.
+    if (el.closest('[data-testid="selection-bar"]') !== null) continue;
     const r = el.getBoundingClientRect();
     if (r.width <= 1 && r.height <= 1) continue;
     if (!(r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth)) continue;
@@ -118,6 +118,7 @@ _MEASURE_JS = r"""
         const t = document.elementFromPoint(x, y);
         if (t === null) return 'null';
         if (t === el || el.contains(t)) return 'self';
+        if (t.closest !== undefined && t.closest('[data-testid="selection-bar"]') !== null) return 'out';
         return t.tagName + '#' + (t.getAttribute('data-testid') || '') + '.' + String(t.className || '').slice(0, 20);
       });
       const bad = reach.filter((value) => value !== 'self' && value !== 'out');
@@ -196,9 +197,9 @@ def _assert_clean(result: dict[str, Any], surface: str) -> None:
 
 
 def _open_account(page: Page, base_url: str, account_id: int) -> None:
-    """Oeffnet die Buchungsliste eines Kontos und wartet auf den Kopf (F-BUC-01)."""
+    """Oeffnet die Buchungsliste eines Kontos (Demo 2024 -> ``?period=all``, F-SUC-04)."""
 
-    page.goto(f"{base_url}/konten/{account_id}", wait_until="load")
+    page.goto(f"{base_url}/konten/{account_id}?period=all", wait_until="load")
     expect(page.get_by_test_id("transactions-head")).to_be_visible()
 
 

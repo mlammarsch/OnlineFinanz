@@ -304,6 +304,48 @@ liefert `GET` 404. Upload und Loeschen pruefen `version` (F-CON-02) und melden
 `account.changed` bzw. `bank.changed` (F-CON-04). Der Web-Abruf von Icons
 (F-KTO-08) gehoert zu M7 und findet hier nicht statt (N-SEC-05).
 
+## Bankzugaenge lesen (F-SYN-01/08)
+
+Die Fachlogik liegt in `backend/finue/services/bank_access.py`; der Router
+`backend/finue/api/bank_accesses.py` uebersetzt nur HTTP.
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/api/bank-accesses` | Bankzugaenge mit PIN-Kennzeichen und aktiven FinTS-Konten, paginiert (F-SYN-01/08) |
+| POST | `/api/bank-accesses` | Bankzugang anlegen (F-KTO-05a) |
+| PATCH | `/api/bank-accesses/{id}` | TAN-Verfahren waehlen mit Versionspruefung (F-KTO-05a, F-CON-02) |
+| POST | `/api/bank-accesses/{id}/discover` | Kontenabruf als Job starten (F-KTO-05a, F-SYN-11) |
+| POST | `/api/bank-accesses/{id}/accounts` | Gewaehlte FinTS-Konten anlegen (F-KTO-05a) |
+
+`GET /api/bank-accesses` ist paginiert (`limit`, `cursor`) und liefert
+`{ items, next_cursor }`. Je Zugang stehen die sicheren Felder:
+
+```json
+{
+  "id": 1,
+  "name": "Erfundene Testbank",
+  "bank_id": 1,
+  "bank_name": "Erfundene Testbank",
+  "blz": "10000000",
+  "store_pin": true,
+  "has_stored_pin": true,
+  "account_ids": [1, 2],
+  "version": 3
+}
+```
+
+- `store_pin` ist die Option aus F-SYN-08 (PIN verschluesselt speichern oder je
+  Sync abfragen); `has_stored_pin` meldet nur, **ob** ein Chiffretext vorliegt.
+  Braucht ein Zugang eine interaktive PIN (`store_pin = false` oder kein
+  gespeicherter Chiffretext), erkennt die UI den PIN-Bedarf vorab (Improve
+  T-112).
+- `account_ids` sind die IDs der **aktiven FinTS-Konten** des Zugangs
+  (`source = 'fints'`, nicht archiviert), also der per Sync erreichbaren Konten
+  (F-SYN-02, F-KTO-06).
+- `name` ist der Bankname (ein Zugang fuehrt keinen eigenen Namen). **PIN,
+  Benutzerkennung und Dialogdaten erscheinen nie** in der Antwort
+  (N-SEC-01..03); der Leckagetest der Liste sichert das.
+
 ## Buchungsliste (F-BUC-01..06)
 
 Die Fachlogik liegt in `backend/finue/services/transaction_list.py` (MCP nutzt
@@ -666,6 +708,37 @@ nicht nur die Seite; `total_cents` ist die vorzeichenbehaftete Summe der Treffer
 (bei gemischten Waehrungen nur je Konto/Gruppe aussagekraeftig). Ungueltige
 Bereiche oder Zeitraeume liefern 422 mit deutschem Klartext.
 
+### Auswahl aufloesen (F-SEL-01, F-CON-02)
+
+`GET /api/search/selection` bezieht sich auf die gesamte gefilterte Liste (die
+Schaltflaeche "Alle" der Auswahl, F-SEL-01). Damit die UI nicht alle Seiten
+laden muss, liefert die Leseroute alle Treffer eines Filters als schlanke
+Eintraege; die Filterbausteine sind dieselben wie bei `GET /api/search`.
+
+| Parameter | Bedeutung |
+|---|---|
+| Filterfelder | dieselben Suchparameter wie `GET /api/search`: `q`, `scope`, `account_id`, `group_id`, `period`, `from`, `to`, `checked`, `reconciled`, `with_note`, `status` (ohne `sort`, `direction`, `cursor`) |
+| `limit` | optionale Obergrenze der Eintraege; Standard und Maximum ist `api_max_batch_size` (F-CON-03) |
+
+```json
+{
+  "items": [
+    {"id": 12, "version": 2, "amount_cents": -4883, "currency": "EUR", "status": "gebucht"}
+  ],
+  "total_count": 1234,
+  "total_cents": -123456,
+  "truncated": true
+}
+```
+
+`items` traegt je Treffer nur ID, Version (F-CON-02), Betrag, Waehrung und
+Status. `total_count` und `total_cents` beziehen sich auf die gesamte gefilterte
+Menge (nicht auf `items`); `truncated` ist `true`, sobald mehr Treffer
+existieren als geliefert werden (die Auswahl "Alle" wird auf die Batch-Grenze
+gekuerzt). Zusammengefuehrte Buchungen fehlen (F-DUP-04); ungueltige Bereiche
+oder Zeitraeume liefern 422 mit deutschem Klartext. Die Route aendert keinen
+Datenbestand.
+
 ## Export (F-EXP-01..06)
 
 Die Fachlogik liegt in `backend/finue/services/export.py`, der Router
@@ -974,10 +1047,12 @@ ihn in T-101 aus. Der Datei-Import meldet `import.finished` (IDs `account` und
 (T-108/T-109) meldet `transaction.changed` mit den IDs `account` und
 `transaction`, sobald ein Kennzeichen, die Notiz oder die externe Referenz
 tatsaechlich wechselt; ein idempotenter Aufruf meldet nichts. Der Sync (T-112)
-meldet `sync.status` (IDs `job`, `bank_access`,
-`status`) bei jedem Statuswechsel, `sync.tan_required` (IDs `job`,
-`bank_access`) beim Uebergang nach `wartet_auf_tan` und `sync.tan_answered`
-(IDs `job`, `bank_access`) beim Uebergang von `wartet_auf_tan` nach `laeuft`.
+meldet `sync.status` (IDs `job_id`, `bank_access_id`,
+`status`) bei jedem Statuswechsel, `sync.tan_required` (IDs `job_id`,
+`bank_access_id`) beim Uebergang nach `wartet_auf_tan` und `sync.tan_answered`
+(IDs `job_id`, `bank_access_id`) beim Uebergang von `wartet_auf_tan` nach
+`laeuft`. Damit kann jede Sitzung den Job ueber `GET /api/sync/jobs/{job_id}`
+laden (F-SYN-04).
 Die Ereignisse tragen den Challenge-Text nicht; die UI holt ihn ueber
 `GET /api/sync/jobs/{job_id}`.
 

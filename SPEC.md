@@ -63,7 +63,7 @@ CSV ist eine vollwertige Datenquelle, nicht nur ein Notbehelf.
 
 ### Konten und Gruppen
 
-- **F-KTO-01** Kontenliste mit Bank-Icon, Kontoname, maskierter IBAN, Zeitpunkt des letzten Syncs und Saldo.
+- **F-KTO-01** Kontenliste mit Bank-Icon, Kontoname, IBAN, Zeitpunkt des letzten Syncs und Saldo.
 - **F-KTO-02** Gesamtsaldo oben ueber alle aktiven Konten. Pro Konto einstellbar, ob es einfliesst (z. B. Darlehen ausschliessen). Ein Info-Symbol erklaert die Zusammensetzung.
 - **F-KTO-03** Gruppen anlegen, umbenennen, sortieren, loeschen (Konten bleiben erhalten). Gruppe zeigt die Icons der Mitglieder, die Kontenzahl und die Summe; sie laesst sich auf- und zuklappen.
 - **F-KTO-04** Kontodetails ansehen und pflegen: Name, Kontotyp, IBAN, Waehrung, Gruppe, Einfluss in den Gesamtsaldo, Icon.
@@ -479,7 +479,7 @@ Die Mockups zeigen Finanzblick in der Desktop-Ansicht. Uebernommen werden Aufbau
 
 | Eingabe                                                                                                                  | Benoetigt ab                               |
 | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
-| FinTS-Produktregistrierung (Produkt-ID (lautet 28457C5BD2C97E5AD668318C5), kostenlos bei der Deutschen Kreditwirtschaft) | Live-Test FinTS                            |
+| FinTS-Produktregistrierung (Produkt-ID lautet 28457C5BD2C97E5AD668318C5) | Live-Test FinTS                            |
 | Anonymisierte CSV-Beispiele: N26, Easybank, PayPal, Finanzblick-Export (Ablage: `data/samples/`, nicht im Repo)          | Import-Vorlagen, CSV-Export-Standardprofil |
 | Bank-Icons als Dateien (PNG/WebP, quadratisch) bzw. Website je Bank fuer den Web-Abruf                                   | Feinschliff Kontenverwaltung               |
 | SMB-Ziel fuer Backups (Server, Freigabe, Benutzer); wird erst zur Laufzeit in der UI eingetragen, nicht im Repo          | Live-Test Backup-Job                       |

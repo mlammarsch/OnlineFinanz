@@ -1,31 +1,41 @@
-"""Playwright-Infrastruktur fuer die Browser-E2E-Tests (T-122, D7, D6).
+"""Playwright-Infrastruktur fuer die Browser-E2E-Tests (T-122, T-142, D7, D6).
 
-Diese Datei ist die gemeinsame Basis der Browser-E2E-Tests unter ``tests/e2e`` und
-enthaelt selbst keine Fachlogik. Sie
+Diese Datei ist die gemeinsame Basis der Browser-E2E-Tests unter ``tests/e2e``
+(inklusive ``tests/e2e/m6``) und enthaelt selbst keine Fachlogik. Sie
 
 - baut das Frontend **einmal je Sitzung** (``npm run build``, wenn ``frontend/dist``
   fehlt oder aelter als ``src`` ist),
 - startet je Test einen Uvicorn-Prozess mit genau **einem Worker** (D3) auf einem
-  freien Port, temporaerer Datenbank, ``dev_mode=True`` und ``frontend_dist=
-  frontend/dist`` und wartet auf ``/api/health/ready``,
+  freien Port, temporaerer Datenbank und ``frontend_dist=frontend/dist`` ueber die
+  Test-App-Fabrik ``tests/e2e/app_factory.py``; der Prozess ersetzt nur den
+  FinTS-Client durch den skriptgesteuerten Fake (D8). Wartet auf
+  ``/api/health/ready``,
+- macht den Server **indirekt parametrisierbar** (Improve-Eintrag T-122, T-142):
+  ``{"dev_mode": False}`` startet ohne Entwicklungsmodus, ``{"script": "sync_tan"}``
+  waehlt das Fake-FinTS-Skript (``happy_path``, ``sync_tan``, ``app_tan``,
+  ``bank_error``, ...),
 - liefert die Fixtures ``desktop_page`` (1440x900) und ``mobile_page`` (390x844,
   ``has_touch``, ``is_mobile``) nach D7/F-MOB-15,
 - liefert die Fixture ``demo_data`` (``POST /api/dev/demo``, F-UI-05) fuer einen
-  Demo-Bestand,
+  Demo-Bestand und die Fixture ``demo_bank_access`` fuer einen Demo-Bankzugang mit
+  wahlweise ``store_pin=false`` (F-KTO-05a, N-SEC-01),
 - bietet die Hilfsfunktion :func:`set_color_scheme` (Light/Dark ueber
   ``emulate_media``, F-DES-10) und
 - installiert einen **Netzwerkwaechter**, der jede Anfrage an einen fremden Host
   sowie jeden Konsolen-/Seitenfehler als Testfehler meldet (Review-Checkliste
-  AGENTS.md: keine Anfragen an fremde Server aus dem Frontend).
+  AGENTS.md: keine Anfragen an fremde Server aus dem Frontend). Erwartete
+  409-Konsolenmeldungen lassen sich je Test ueber die Fixture
+  :func:`allow_conflict_console` freigeben (Improve-Eintrag T-130).
 
 Es gibt keinen Netzwerkzugriff auf Banken und keine echten Zugangsdaten
-(N-SEC-01/02, D8): die Tests loesen keinen Sync aus. Chromium wird lokal
-installiert (``uv run playwright install chromium``), nie im Repo.
+(N-SEC-01/02, D8): die Tests bekommen alle Bankdaten aus dem Fake. Chromium wird
+lokal installiert (``uv run playwright install chromium``), nie im Repo.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -60,6 +70,49 @@ _ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 # Die "leere" FinTS-Produkt-ID stoert den reinen Browser-Lauf nicht (kein Sync).
 _PRODUCT_ID_PLACEHOLDER = "0" * 27
+
+#: Erfundenes Konto des Fake-FinTS mit formal gueltiger IBAN (der Anlage-Assistent
+#: prueft die IBAN, F-KTO-04). Frei erfunden; keine echten Kontodaten (D8).
+DEMO_ACCESS_BLZ = "37040044"
+DEMO_ACCESS_FINTS_URL = "https://fints.example.invalid/fints"
+DEMO_ACCESS_BANK_NAME = "Erfundene Testbank"
+DEMO_ACCESS_LOGIN = "erfundener-nutzer"
+
+
+@dataclass(frozen=True)
+class ServerConfig:
+    """Konfiguration des E2E-Servers (Improve-Eintrag T-122, T-142).
+
+    ``dev_mode`` steuert den Entwicklungsmodus (F-UI-05), ``script`` waehlt das
+    Fake-FinTS-Skript (D8).
+    """
+
+    dev_mode: bool = True
+    script: str = "happy_path"
+
+
+def _server_config(param: object) -> ServerConfig:
+    """Uebersetzt den indirekten ``e2e_server``-Parameter in eine :class:`ServerConfig`.
+
+    Zulaessig: ``None`` (Standard: ``dev_mode`` an, ``happy_path``), ein
+    Skriptname (``str``, ``dev_mode`` an), eine :class:`ServerConfig` oder ein
+    ``dict`` mit den Schluesseln ``dev_mode`` und ``script``. Beispiele:
+    ``@pytest.mark.parametrize("e2e_server", [{"dev_mode": False}], indirect=True)``
+    bzw. ``[{"script": "sync_tan"}]``.
+    """
+
+    if param is None:
+        return ServerConfig()
+    if isinstance(param, ServerConfig):
+        return param
+    if isinstance(param, str):
+        return ServerConfig(script=param)
+    if isinstance(param, dict):
+        return ServerConfig(
+            dev_mode=bool(param.get("dev_mode", True)),
+            script=str(param.get("script", "happy_path")),
+        )
+    raise TypeError(f"Ungueltige e2e_server-Parametrisierung: {param!r}")
 
 
 # ------------------------------------------------------------------ Frontend-Bau
@@ -172,15 +225,24 @@ def _stop_process(proc: subprocess.Popen[bytes]) -> None:
 
 
 @pytest.fixture
-def e2e_server(frontend_dist: Path, tmp_path: Path) -> Iterator[E2EServer]:
-    """Startet einen Uvicorn-Prozess: ein Worker (D3), Temp-DB, dev_mode, ``frontend/dist``.
+def e2e_server(
+    frontend_dist: Path,
+    tmp_path: Path,
+    request: pytest.FixtureRequest,
+) -> Iterator[E2EServer]:
+    """Startet einen Uvicorn-Prozess: ein Worker (D3), Temp-DB, Fake-FinTS, ``frontend/dist``.
 
-    Der Server liefert sowohl ``/api`` als auch das gebaute Frontend (D6). Die
-    Einstellungen kommen ueber Umgebungsvariablen: ``DATA_DIR`` (temporaere
-    Datenbank), ``FRONTEND_DIST`` (gebuantes Frontend), ``FINUE_DEV_MODE=1``
-    (F-UI-05). Es werden keine echten Bankzugaenge verwendet (D8, N-SEC-02).
+    Der Server liefert sowohl ``/api`` als auch das gebaute Frontend (D6) und
+    ersetzt nur den FinTS-Client durch den Fake (D8). Der Test kann die Fixture
+    indirekt parametrisieren (Improve-Eintrag T-122, T-142):
+    ``{"dev_mode": False}`` startet ohne Entwicklungsmodus und damit ohne
+    Demo-Aktion (F-UI-05), ``{"script": "sync_tan"}`` waehlt das Fake-Skript.
+    Die Einstellungen kommen ueber Umgebungsvariablen; die App-Fabrik
+    ``tests/e2e/app_factory.py`` liest sie. Es werden keine echten Bankzugaenge
+    verwendet (D8, N-SEC-02).
     """
 
+    config = _server_config(getattr(request, "param", None))
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     port = _free_port()
@@ -188,11 +250,14 @@ def e2e_server(frontend_dist: Path, tmp_path: Path) -> Iterator[E2EServer]:
     log_path = tmp_path / "server.log"
 
     env = dict(os.environ)
-    env["DATA_DIR"] = str(data_dir)
+    env["FINUE_E2E_DATA_DIR"] = str(data_dir)
+    env["FINUE_E2E_SCRIPT"] = config.script
     env["FRONTEND_DIST"] = str(frontend_dist)
-    env["FINUE_DEV_MODE"] = "1"
+    env["FINUE_DEV_MODE"] = "1" if config.dev_mode else "0"
     env["FINTS_PRODUCT_ID"] = env.get("FINTS_PRODUCT_ID", _PRODUCT_ID_PLACEHOLDER)
-    env["PYTHONPATH"] = os.pathsep.join([str(_REPO_ROOT / "backend"), env.get("PYTHONPATH", "")])
+    # Wurzel- und Backend-Pfad: die Fabrik liegt unter ``tests.e2e.app_factory``,
+    # das Paket ``finue`` unter ``backend``.
+    env["PYTHONPATH"] = os.pathsep.join([str(_REPO_ROOT), str(_REPO_ROOT / "backend"), env.get("PYTHONPATH", "")])
     env.setdefault("PYTHONUTF8", "1")
 
     log_file = log_path.open("wb")
@@ -200,7 +265,8 @@ def e2e_server(frontend_dist: Path, tmp_path: Path) -> Iterator[E2EServer]:
         sys.executable,
         "-m",
         "uvicorn",
-        "finue.main:app",
+        "--factory",
+        "tests.e2e.app_factory:create_app",
         "--host",
         "127.0.0.1",
         "--port",
@@ -243,6 +309,65 @@ def demo_data(e2e_server: E2EServer) -> list[int]:
     return [int(account_id) for account_id in response.json()["accounts"]]
 
 
+# ------------------------------------------------------------------ Demo-Bankzugang
+
+
+@dataclass(frozen=True)
+class DemoBankAccess:
+    """Angelegter Demo-Bankzugang fuer die Fake-FinTS-Tests (D8, N-SEC-01)."""
+
+    bank_id: int
+    access_id: int
+    store_pin: bool
+
+
+def create_demo_bank_access(
+    client: httpx.Client,
+    *,
+    store_pin: bool = False,
+    blz: str = DEMO_ACCESS_BLZ,
+) -> DemoBankAccess:
+    """Legt ueber die API Bank und Bankzugang an (F-KTO-05a, D8).
+
+    ``store_pin=False`` haelt die PIN ausschliesslich im Arbeitsspeicher
+    (N-SEC-01); die Antwort traegt nie eine PIN. Bei ``store_pin=True``
+    verschluesselt der Server die PIN (Fernet, N-SEC-01) - der Test selbst kennt
+    keine PIN.
+    """
+
+    bank = client.post(
+        "/api/banks",
+        json={"blz": blz, "name": DEMO_ACCESS_BANK_NAME, "fints_url": DEMO_ACCESS_FINTS_URL},
+    )
+    assert bank.status_code == 201, f"Bank anlegen fehlgeschlagen: {bank.status_code} {bank.text}"
+    access = client.post(
+        "/api/bank-accesses",
+        json={"blz": blz, "login_name": DEMO_ACCESS_LOGIN, "store_pin": store_pin},
+    )
+    assert access.status_code == 201, f"Bankzugang anlegen fehlgeschlagen: {access.status_code} {access.text}"
+    body = access.json()
+    assert body["store_pin"] is store_pin
+    return DemoBankAccess(bank_id=int(bank.json()["id"]), access_id=int(body["id"]), store_pin=store_pin)
+
+
+@pytest.fixture
+def demo_bank_access(e2e_server: E2EServer, request: pytest.FixtureRequest) -> DemoBankAccess:
+    """Demo-Bankzugang mit waehlbarem ``store_pin`` (Standard ``False``, D8).
+
+    Indirekt parametrisierbar:
+    ``@pytest.mark.parametrize("demo_bank_access", [True], indirect=True)`` legt
+    den Zugang mit ``store_pin=True`` an. Ohne Parametrisierung ist ``store_pin``
+    ``False`` (PIN nur im Arbeitsspeicher, N-SEC-01). Der Bankzugang ist die
+    Grundlage der M6-Sync-Tests (T-151/T-153); Konten entdeckt und legt der Test
+    ueber ``POST /api/bank-accesses/{id}/discover`` bzw. ``.../accounts`` an (D8,
+    das Fake-Skript des Servers liefert die Konten).
+    """
+
+    store_pin = bool(getattr(request, "param", False))
+    with httpx.Client(base_url=e2e_server.base_url, timeout=30.0) as client:
+        return create_demo_bank_access(client, store_pin=store_pin)
+
+
 # ------------------------------------------------------------------ Netzwerk-/Fehlerwaechter
 
 
@@ -255,15 +380,53 @@ def _request_host(url: str) -> str | None:
     return parsed.hostname
 
 
+#: Erwartete 409-Ressourcenmeldung des Browsers. Fuer bewusste Konflikttests
+#: (F-CON-02) darf der Waechter genau diese Meldung ignorieren, sonst bleibt sie
+#: ein Testfehler (Improve-Eintrag T-130, T-142).
+CONFLICT_CONSOLE_PATTERN = re.compile(r"Failed to load resource.*\b409\b")
+
+#: Erwartete 422-Ressourcenmeldung des Browsers fuer einen bewusst ausgeloesten,
+#: vom UI behandelten Anwendungsfehler. Fuer solche Tests darf der Waechter genau
+#: diese Meldung ignorieren (Improve-Eintrag T-161).
+UNPROCESSABLE_CONSOLE_PATTERN = re.compile(r"Failed to load resource.*\b422\b")
+
+
+class ConsolePolicy:
+    """Legt fest, welche erwarteten Konsolenmeldungen der Waechter toleriert.
+
+    Standard: keine. Die Fixture :func:`allow_conflict_console` setzt
+    ``allow_conflict_resource`` und erlaubt so dem Test die erwartete
+    409-Ressourcenmeldung (Improve-Eintrag T-130); :func:`allow_unprocessable_console`
+    erlaubt die erwartete 422-Ressourcenmeldung eines vom UI behandelten
+    Anwendungsfehlers (Improve-Eintrag T-161). ``guard`` verweist auf den Waechter
+    der zuletzt geoeffneten Seite, damit ein Test die gesammelten Meldungen
+    pruefen kann.
+    """
+
+    def __init__(self) -> None:
+        self.allow_conflict_resource = False
+        self.allow_unprocessable_resource = False
+        self.guard: PageGuard | None = None
+
+    def allows(self, text: str) -> bool:
+        """True, wenn ``text`` eine ausdruecklich erlaubte Meldung ist."""
+
+        if self.allow_conflict_resource and CONFLICT_CONSOLE_PATTERN.search(text) is not None:
+            return True
+        return self.allow_unprocessable_resource and UNPROCESSABLE_CONSOLE_PATTERN.search(text) is not None
+
+
 class PageGuard:
     """Sammelt fremde Anfragen, Konsolen- und Seitenfehler einer Browserseite.
 
     Wird von den Page-Fixtures an die Seite gehaengt und beim Teardown geprueft:
     jede Anfrage an einen fremden Host sowie jeder Konsolen- oder Seitenfehler
-    laesst den Test fehlschlagen.
+    laesst den Test fehlschlagen. Erwartete Meldungen aus :class:`ConsolePolicy`
+    sind ausgenommen (Improve-Eintrag T-130).
     """
 
-    def __init__(self) -> None:
+    def __init__(self, policy: ConsolePolicy) -> None:
+        self._policy = policy
         self.foreign_requests: list[str] = []
         self.console_errors: list[str] = []
         self.page_errors: list[str] = []
@@ -286,24 +449,31 @@ class PageGuard:
 
         self.page_errors.append(str(error))
 
+    def unexpected_console_errors(self) -> list[str]:
+        """Konsolenfehler ohne die ausdruecklich erlaubten Meldungen."""
+
+        return [error for error in self.console_errors if not self._policy.allows(error)]
+
     def raise_if_violations(self) -> None:
         """Meldet gesammelte Verstoesse als Testfehler."""
 
         problems: list[str] = []
         if self.foreign_requests:
             problems.append("Anfragen an fremde Hosts: " + ", ".join(sorted(set(self.foreign_requests))))
-        if self.console_errors:
-            problems.append("Konsolenfehler: " + " | ".join(self.console_errors))
+        console_errors = self.unexpected_console_errors()
+        if console_errors:
+            problems.append("Konsolenfehler: " + " | ".join(console_errors))
         if self.page_errors:
             problems.append("Seitenfehler: " + " | ".join(self.page_errors))
         if problems:
             raise AssertionError("; ".join(problems))
 
 
-def _attach_guard(context: BrowserContext) -> tuple[Page, PageGuard]:
+def _attach_guard(context: BrowserContext, policy: ConsolePolicy) -> tuple[Page, PageGuard]:
     """Oeffnet eine Seite im Kontext und haengt den Waechter an."""
 
-    guard = PageGuard()
+    guard = PageGuard(policy)
+    policy.guard = guard
     page = context.new_page()
     page.on("request", guard.on_request)
     page.on("console", guard.on_console)
@@ -315,11 +485,48 @@ def _attach_guard(context: BrowserContext) -> tuple[Page, PageGuard]:
 
 
 @pytest.fixture
-def desktop_page(browser: Browser) -> Iterator[Page]:
+def console_policy() -> ConsolePolicy:
+    """Standard-Richtlinie des Konsolenwaechters: keine Meldung erlaubt (T-142)."""
+
+    return ConsolePolicy()
+
+
+@pytest.fixture
+def allow_conflict_console(console_policy: ConsolePolicy) -> ConsolePolicy:
+    """Erlaubt dem Test die erwartete 409-Konsolenmeldung (Improve-Eintrag T-130).
+
+    Nur wenn ein Test diese Fixture anfordert, ignoriert der Waechter die
+    Browser-Meldung "Failed to load resource ... 409 (Conflict)"; alle anderen
+    Konsolenfehler bleiben Testfehler. Die Page-Fixtures teilen dieselbe
+    :class:`ConsolePolicy`, damit die Freigabe greift.
+    """
+
+    console_policy.allow_conflict_resource = True
+    return console_policy
+
+
+@pytest.fixture
+def allow_unprocessable_console(console_policy: ConsolePolicy) -> ConsolePolicy:
+    """Erlaubt dem Test die erwartete 422-Konsolenmeldung (Improve-Eintrag T-161).
+
+    Nur wenn ein Test diese Fixture anfordert, ignoriert der Waechter die
+    Browser-Meldung "Failed to load resource ... 422 (Unprocessable Entity)";
+    alle anderen Konsolenfehler bleiben Testfehler. Gedacht fuer Tests, die
+    bewusst einen vom UI behandelten Anwendungsfehler ausloesen (z. B. eine
+    leere Import-Datei ohne Buchungen). Die Page-Fixtures teilen dieselbe
+    :class:`ConsolePolicy`, damit die Freigabe greift.
+    """
+
+    console_policy.allow_unprocessable_resource = True
+    return console_policy
+
+
+@pytest.fixture
+def desktop_page(browser: Browser, console_policy: ConsolePolicy) -> Iterator[Page]:
     """Desktop-Seite 1440x900 mit Netzwerk-/Fehlerwaechter (D7, F-UI-01)."""
 
     context = browser.new_context(viewport=DESKTOP_VIEWPORT)
-    page, guard = _attach_guard(context)
+    page, guard = _attach_guard(context, console_policy)
     try:
         yield page
         guard.raise_if_violations()
@@ -328,7 +535,7 @@ def desktop_page(browser: Browser) -> Iterator[Page]:
 
 
 @pytest.fixture
-def mobile_page(browser: Browser) -> Iterator[Page]:
+def mobile_page(browser: Browser, console_policy: ConsolePolicy) -> Iterator[Page]:
     """Mobile Seite 390x844 mit Touch und Mobil-Emulation (D7, F-MOB-15).
 
     ``has_touch`` und ``is_mobile`` entsprechen der Vorgabe aus D7; der Waechter
@@ -336,7 +543,7 @@ def mobile_page(browser: Browser) -> Iterator[Page]:
     """
 
     context = browser.new_context(viewport=MOBILE_VIEWPORT, has_touch=True, is_mobile=True)
-    page, guard = _attach_guard(context)
+    page, guard = _attach_guard(context, console_policy)
     try:
         yield page
         guard.raise_if_violations()

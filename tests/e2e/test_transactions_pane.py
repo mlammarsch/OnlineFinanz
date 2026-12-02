@@ -12,9 +12,10 @@ Demo-Bestand (``demo_data``, F-UI-05) und pruefen die Anzeige der Buchungsliste:
 - **F-BUC-05** Gruppenansicht mit Kontokennzeichnung je Zeile.
 - **F-MOB-03** Buchungszeile im Touch-Modus mindestens 64 px hoch.
 
-Der Demo-Bestand liegt 2024; der Netzwerkwaechter der Page-Fixtures meldet
-fremde Anfragen und Konsolenfehler als Testfehler. Es gibt keinen echten
-Bankzugriff (D8, N-SEC-02).
+Der Demo-Bestand liegt 2024 und faellt aus dem Standardzeitraum (365 Tage,
+F-SUC-04); die Listen werden daher mit ``?period=all`` geoeffnet. Der
+Netzwerkwaechter der Page-Fixtures meldet fremde Anfragen und Konsolenfehler als
+Testfehler. Es gibt keinen echten Bankzugriff (D8, N-SEC-02).
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ GRUPPE = "Demo-Gruppe"
 def _open_account(page: Page, base_url: str, account_id: int) -> None:
     """Oeffnet die Buchungsliste eines Kontos und wartet auf den Kopf (F-BUC-01)."""
 
-    page.goto(f"{base_url}/konten/{account_id}", wait_until="load")
+    page.goto(f"{base_url}/konten/{account_id}?period=all", wait_until="load")
     expect(page.get_by_test_id("transactions-head")).to_be_visible()
 
 
@@ -114,9 +115,11 @@ def test_checkbox_haelt_lokalen_auswahlzustand(e2e_server, desktop_page: Page, d
     row.locator("label").first.click()
     expect(checkbox).to_be_checked()
 
-    # Keine Auswahlleiste (M6) und kein Navigieren beim Setzen des Zustands.
+    # Kein Navigieren beim Setzen des Zustands. Seit M6 (F-SEL-01) erscheint
+    # dabei die Auswahlleiste und zaehlt die Auswahl.
     assert desktop_page.url == url_before
-    expect(desktop_page.locator('[data-testid="selection-bar"]')).to_have_count(0)
+    expect(desktop_page.get_by_test_id("selection-bar")).to_be_visible()
+    expect(desktop_page.get_by_test_id("selection-count")).to_have_text("Auswahl (1)")
 
 
 def test_klick_auf_zeile_navigiert_zur_detailroute(e2e_server, desktop_page: Page, demo_data: list[int]) -> None:
@@ -150,7 +153,7 @@ def test_gruppenansicht_mit_kontokennzeichnung(e2e_server, desktop_page: Page, d
     assert groups, "Der Demo-Bestand enthaelt mindestens eine Gruppe."
     group_id = int(groups[0]["id"])
 
-    desktop_page.goto(f"{e2e_server.base_url}/gruppen/{group_id}", wait_until="load")
+    desktop_page.goto(f"{e2e_server.base_url}/gruppen/{group_id}?period=all", wait_until="load")
     head = desktop_page.get_by_test_id("transactions-head")
     expect(head).to_be_visible()
     expect(head).to_contain_text(GRUPPE)

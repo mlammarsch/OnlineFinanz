@@ -13,20 +13,11 @@ import { TransactionRow } from './TransactionRow'
 export interface PendingSectionProps {
   section: PendingSectionData
   currency: string
-  selected: ReadonlySet<number>
-  onSelectChange: (id: number, checked: boolean) => void
   onOpen: (row: TransactionListRow) => void
   showAccountName: boolean
 }
 
-export function PendingSection({
-  section,
-  currency,
-  selected,
-  onSelectChange,
-  onOpen,
-  showAccountName,
-}: PendingSectionProps) {
+export function PendingSection({ section, currency, onOpen, showAccountName }: PendingSectionProps) {
   return (
     <section data-testid="pending-section" aria-label="Vorgemerkte Buchungen" className="border-b border-line">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-surface-2 px-4 py-2">
@@ -51,8 +42,6 @@ export function PendingSection({
           <TransactionRow
             key={row.id}
             row={row}
-            selected={selected.has(row.id)}
-            onSelectChange={onSelectChange}
             onOpen={onOpen}
             accountName={showAccountName ? row.account_name : null}
           />
