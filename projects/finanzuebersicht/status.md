@@ -1,10 +1,10 @@
 # Status finanzuebersicht
 
-_generated 2026-12-01T19:42:29Z_
+_generated 2026-12-02T13:30:02Z_
 
-Tasks: pending=0, running=0, done=156, failed=0, blocked=1, cancelled=4
+Tasks: pending=0, running=0, done=157, failed=0, blocked=0, cancelled=4
 
-Verified complete: 156/161; retry rate 0.06; learnings 93; events 651
+Verified complete: 157/161; retry rate 0.06; learnings 94; events 653
 
 ## now
 
@@ -16,7 +16,7 @@ Verified complete: 156/161; retry rate 0.06; learnings 93; events 651
 
 ## blocked
 
-- [ ] T-161 M6 Abnahme und Aufraeumen (validate m6 in Bloecken, Review-Checkliste, Handoff): verification failed 2x
+- (empty)
 
 ## improve
 
@@ -130,5 +130,4 @@ Verified complete: 156/161; retry rate 0.06; learnings 93; events 651
 - [ ] Vertragstest/Guard ergaenzen, dass das Frontend den TAN-Zustand nur aus dem per GET geladenen deutschen Jobstatus ableitet, nie aus der sync.status-Nutzlast.
 - [ ] Testfixture-Dateien im DoD nennen oder ein App-Freigabe-Skript mit gueltiger IBAN bereits mit T-142 vorsehen (wie der T-151-Befund).
 - [ ] Builder je Welle in eigenen Worktrees starten und/oder validate.py frontend auf die eigenen Dateien begrenzen; task-done darf nicht an einem fremden Zwischenstand haengen.
-- [ ] T-161 (offen, Umgebung): Der perf-Block liegt am 500-ms-Budget (T-103-Basis ~250 ms, aktuell ~450-480 ms bei gleichem Code/Indizes). Auf einem dauerhaft langsameren Rechner wird die M6-Abnahme dadurch rot, ohne echten Performance-Befund. Kandidat: die Abnahme auf einem Referenzrechner/-zustand fahren oder N-PERF-01 um eine dokumentierte Toleranz/Referenzmessung ergaenzen (Entscheidung des Owners, Budget nicht eigenmaechtig aendern).
 

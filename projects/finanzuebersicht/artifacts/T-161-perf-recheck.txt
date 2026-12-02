@@ -1,0 +1,5 @@
+﻿# validate.py perf
+
+[OK] perf: Performance 100.000 Buchungen (N-PERF-01, F-BUC-06) - suche_1_begriff median=225.2ms max=236.4ms; suche_2_begriffe median=191.0ms max=197.3ms; suche_betrag median=27.3ms max=30.5ms; liste_seite_1 median=5.6ms max=7.6ms; liste_seite_50 median=4.9ms max=5.5ms; gruppe_seite_1 median=199.7ms max=204.7ms; http_suche_1_begriff median=222.6ms max=243.4ms; http_liste_seite_1 median=11.6ms max=14.1ms
+
+Ergebnis: bestanden
