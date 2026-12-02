@@ -25,16 +25,19 @@ from finue.api.container import AppServices
 from finue.api.deps import get_clock, get_services, get_session, require_user
 from finue.api.errors import ValidationApiError
 from finue.api.pagination import decode_cursor, encode_cursor, resolve_page_params
+from finue.config import Settings
 from finue.models.transaction import Transaction
 from finue.services.search import (
     SearchPeriod,
     SearchScope,
     SearchValidationError,
+    SelectionEntry,
     SortDirection,
     SortField,
     build_query,
     local_today,
     run_search,
+    run_selection,
 )
 
 __all__ = ["router"]
@@ -76,6 +79,30 @@ class SearchResponse(BaseModel):
     next_cursor: str | None = None
     total_count: int
     total_cents: int
+
+
+class SelectionItem(BaseModel):
+    """Ein schlanker Auswahl-Eintrag: ID, Version, Betrag, Waehrung, Status (F-SEL-01)."""
+
+    id: int
+    version: int
+    amount_cents: int
+    currency: str
+    status: str
+
+
+class SelectionResponse(BaseModel):
+    """Auswahl-Aufloesung aller Treffer eines Filters (F-SEL-01, F-CON-02).
+
+    ``items`` ist auf ``api_max_batch_size`` begrenzt; ``total_count`` und
+    ``total_cents`` beziehen sich auf die gesamte gefilterte Menge, ``truncated``
+    meldet, dass mehr Treffer existieren als geliefert werden.
+    """
+
+    items: list[SelectionItem]
+    total_count: int
+    total_cents: int
+    truncated: bool
 
 
 def _item(transaction: Transaction) -> SearchItem:
@@ -161,4 +188,92 @@ def search_route(
         next_cursor=next_cursor,
         total_count=result.total_count,
         total_cents=result.total_cents,
+    )
+
+
+def _selection_item(entry: SelectionEntry) -> SelectionItem:
+    """Uebersetzt einen Auswahl-Eintrag des Service in die Antwortform."""
+
+    return SelectionItem(
+        id=entry.id,
+        version=entry.version,
+        amount_cents=entry.amount_cents,
+        currency=entry.currency,
+        status=entry.status,
+    )
+
+
+def _resolve_selection_limit(limit: int | None, settings: Settings) -> int:
+    """Loest die Batch-Grenze der Auswahl auf (F-SEL-01, F-CON-03).
+
+    Ohne ``limit`` gilt ``api_max_batch_size`` (die hoechste Zahl von Eintraegen
+    je Batch-Aktion). Ein angegebenes ``limit`` wird auf dieselbe Obergrenze
+    gekappt; ein Wert unter 1 ist ein deutscher 422-Fehler.
+    """
+
+    maximum = settings.api_max_batch_size
+    if limit is None:
+        return maximum
+    if limit < 1:
+        raise ValidationApiError(
+            "Der Parameter 'limit' muss groesser oder gleich 1 sein.",
+            details={"field": "limit"},
+        )
+    return min(limit, maximum)
+
+
+@router.get("/search/selection", response_model=SelectionResponse)
+def search_selection_route(
+    q: str | None = None,
+    scope: ScopeParam = "all",
+    account_id: int | None = None,
+    group_id: int | None = None,
+    period: PeriodParam = "365",
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
+    checked: bool | None = None,
+    reconciled: bool | None = None,
+    with_note: bool = False,
+    status: StatusParam | None = None,
+    limit: int | None = None,
+    session: Session = Depends(get_session),
+    services: AppServices = Depends(get_services),
+    clock: Callable[[], datetime] = Depends(get_clock),
+) -> SelectionResponse:
+    """Loest alle Treffer eines Filters als Auswahl-IDs auf (F-SEL-01, F-CON-02).
+
+    Dieselben Suchparameter wie ``GET /api/search`` (ohne Paginierung); liefert
+    die Treffer als schlanke Eintraege mit ID, Version, Betrag, Waehrung und
+    Status, begrenzt auf ``api_max_batch_size``, dazu die Trefferzahl und die
+    vorzeichenbehaftete Trefferumme der gesamten Menge sowie ``truncated``.
+    Grundlage der Schaltflaeche "Alle" in der Auswahl (F-SEL-01) und der
+    Batch-Aktionen mit Versionspruefung (F-CON-02).
+    """
+
+    today = local_today(clock)
+    try:
+        query = build_query(
+            today=today,
+            scope=SearchScope(scope),
+            account_id=account_id,
+            group_id=group_id,
+            search=q,
+            period=SearchPeriod(period),
+            from_date=from_date,
+            to_date=to_date,
+            checked=checked,
+            reconciled=reconciled,
+            with_note=with_note,
+            status=status,
+        )
+    except SearchValidationError as exc:
+        raise ValidationApiError(str(exc)) from exc
+
+    effective_limit = _resolve_selection_limit(limit, services.settings)
+    result = run_selection(session, query, limit=effective_limit)
+    return SelectionResponse(
+        items=[_selection_item(entry) for entry in result.items],
+        total_count=result.total_count,
+        total_cents=result.total_cents,
+        truncated=result.truncated,
     )

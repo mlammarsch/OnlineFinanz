@@ -1,0 +1,7 @@
+$ python scripts/validate.py e2e-m6
+
+# validate.py e2e-m6
+
+[OK] e2e-m6: Browser-E2E M6 unter tests/e2e/m6 (D7, T-142) - 4 gesammelt; M6 gruen (1 Warmlauf + 0 parallele Gruppen)
+
+Ergebnis: bestanden

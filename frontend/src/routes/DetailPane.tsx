@@ -9,17 +9,16 @@
  * Fachlogik liegt in `features/detail/TransactionDetail` (T-130) und
  * `features/orders/OrderDetail` (T-135).
  *
- * Der Hinweis-Toast (F-DES-08) ist hier ueber einen eigenen `ToastProvider`
- * eingebunden, weil die App-Shell (T-124) bisher keinen app-weiten Provider
- * traegt; der Konflikthinweis (F-CON-02) erscheint als `position: fixed` unten
- * ueber der Oberflaeche. Eine app-weite Einbindung in `app/providers.tsx` waere
- * der naechste Schritt (siehe Improve-Queue) und ist hier bewusst nicht
- * vorweggenommen.
+ * Der Hinweis-Toast (F-DES-08) wird app-weit in `app/providers.tsx` ueber den
+ * `ToastProvider` bereitgestellt (Improve-Eintrag T-130); hier ist keine eigene
+ * Toast-Spalte mehr noetig. Der Konflikthinweis (F-CON-02) erscheint als
+ * `position: fixed` unten ueber der Oberflaeche.
  */
 
 import { useParams } from 'react-router'
 
-import { ToastProvider } from '../components/ui/Toast'
+import { SelectionDetail } from '../features/selection/SelectionDetail'
+import { useSelection } from '../features/selection/useSelection'
 import { TransactionDetail } from '../features/detail/TransactionDetail'
 import { OrderDetail } from '../features/orders/OrderDetail'
 
@@ -29,9 +28,10 @@ function toId(raw: string | undefined): number {
   return Number.isInteger(id) && id >= 1 ? id : Number.NaN
 }
 
-/** Detailbereich: Einzelbuchung, Auftrag oder Auswahlhinweis (F-DET-01, F-AUF-03). */
+/** Detailbereich: Einzelbuchung, Auswahl oder Auftrag (F-DET-01/02, F-AUF-03). */
 export default function DetailPane() {
   const { accountId, transactionId, orderId } = useParams()
+  const { count } = useSelection()
 
   const account = toId(accountId)
   const order = toId(orderId)
@@ -41,6 +41,11 @@ export default function DetailPane() {
 
   const id = toId(transactionId)
   if (Number.isNaN(id)) {
+    // Ohne geoeffnete Einzelbuchung zeigt der Detailbereich die Mehrfachauswahl
+    // (F-DET-02), solange die Auswahl nicht leer ist; sonst den Hinweis.
+    if (count > 0) {
+      return <SelectionDetail />
+    }
     return (
       <div className="flex h-full items-center justify-center p-6">
         <p className="text-body text-text-secondary">Buchung auswaehlen</p>
@@ -48,9 +53,5 @@ export default function DetailPane() {
     )
   }
 
-  return (
-    <ToastProvider>
-      <TransactionDetail transactionId={id} />
-    </ToastProvider>
-  )
+  return <TransactionDetail transactionId={id} />
 }

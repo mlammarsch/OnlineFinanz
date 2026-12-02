@@ -71,11 +71,13 @@ export function eventToQueryKeys(
 ): EventQueryKeys {
   switch (type) {
     case 'transaction.changed': {
-      // Eine Buchung aendert Liste, Tagessummen, Kontosaldo und Gruppensummen.
+      // Eine Buchung aendert Liste, Tagessummen, Kontosaldo, Gruppensummen und
+      // die Abstimmungskennzahlen (F-ABS-03).
       const keys: QueryKey[] = [
         queryKeys.transactions.root,
         queryKeys.accounts.root,
         queryKeys.groups.root,
+        queryKeys.reconciliation.root,
       ]
       if (isId(payload.transaction)) {
         keys.push(queryKeys.transactions.detail(payload.transaction))
@@ -94,6 +96,7 @@ export function eventToQueryKeys(
         queryKeys.groups.root,
         queryKeys.standingOrders.root,
         queryKeys.appInfo(),
+        queryKeys.reconciliation.root,
       ]
       if (isId(payload.account)) {
         keys.push(queryKeys.accounts.detail(payload.account))
@@ -106,6 +109,7 @@ export function eventToQueryKeys(
         queryKeys.groups.root,
         queryKeys.accounts.root,
         queryKeys.appInfo(),
+        queryKeys.reconciliation.root,
       ]
       if (isId(payload.group)) {
         keys.push(queryKeys.groups.detail(payload.group))
@@ -122,11 +126,17 @@ export function eventToQueryKeys(
         queryKeys.transactions.root,
         queryKeys.standingOrders.root,
         queryKeys.appInfo(),
+        queryKeys.reconciliation.root,
       ]
 
     case 'duplicate.changed':
       // Zusammenfuehren/Rueckgaengigmachen blendet Buchungen aus oder ein.
-      return [queryKeys.transactions.root, queryKeys.accounts.root, queryKeys.groups.root]
+      return [
+        queryKeys.transactions.root,
+        queryKeys.accounts.root,
+        queryKeys.groups.root,
+        queryKeys.reconciliation.root,
+      ]
 
     case 'import.finished':
       return [
@@ -134,6 +144,7 @@ export function eventToQueryKeys(
         queryKeys.accounts.root,
         queryKeys.groups.root,
         queryKeys.standingOrders.root,
+        queryKeys.reconciliation.root,
       ]
 
     case 'sync.status':
@@ -145,6 +156,7 @@ export function eventToQueryKeys(
         queryKeys.accounts.root,
         queryKeys.transactions.root,
         queryKeys.standingOrders.root,
+        queryKeys.reconciliation.root,
       ]
 
     case 'resync':

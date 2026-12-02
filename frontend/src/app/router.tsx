@@ -8,6 +8,7 @@ import DetailPane from '../routes/DetailPane'
 import SetupPlaceholder from '../routes/SetupPlaceholder'
 import TransactionsPane from '../routes/TransactionsPane'
 import { cn } from '../components/ui/focusRing'
+import { SelectionProvider } from '../features/selection/SelectionProvider'
 import { ThemeSwitcher } from './providers'
 import { StackNavigator } from './StackNavigator'
 
@@ -65,7 +66,9 @@ function Shell() {
   const navigate = useNavigate()
 
   const onDetail = transactionId !== undefined || orderId !== undefined
-  const onTransactions = !onDetail && (accountId !== undefined || groupId !== undefined)
+  const onSearch = location.pathname === '/suche'
+  const onTransactions =
+    !onDetail && (accountId !== undefined || groupId !== undefined || onSearch)
   const activePane: ActivePane = onDetail ? 'detail' : onTransactions ? 'transactions' : 'accounts'
 
   const parentPath = onDetail
@@ -150,17 +153,19 @@ function Shell() {
         </div>
       </header>
 
-      <StackNavigator>
-        <section aria-label="Konten" className={accountsClasses(activePane === 'accounts')}>
-          <AccountsPane />
-        </section>
-        <section aria-label="Buchungen" className={transactionsClasses(activePane === 'transactions')}>
-          <TransactionsPane />
-        </section>
-        <section aria-label="Details" className={detailClasses(onDetail, panelVisible)}>
-          <DetailPane />
-        </section>
-      </StackNavigator>
+      <SelectionProvider>
+        <StackNavigator>
+          <section aria-label="Konten" className={accountsClasses(activePane === 'accounts')}>
+            <AccountsPane />
+          </section>
+          <section aria-label="Buchungen" className={transactionsClasses(activePane === 'transactions')}>
+            <TransactionsPane />
+          </section>
+          <section aria-label="Details" className={detailClasses(onDetail, panelVisible)}>
+            <DetailPane />
+          </section>
+        </StackNavigator>
+      </SelectionProvider>
     </div>
   )
 }
@@ -170,6 +175,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<Shell />} />
+      <Route path="/suche" element={<Shell />} />
       <Route path="/konten/:accountId" element={<Shell />} />
       <Route path="/konten/:accountId/buchung/:transactionId" element={<Shell />} />
       <Route path="/konten/:accountId/auftrag/:orderId" element={<Shell />} />

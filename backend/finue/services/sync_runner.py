@@ -432,13 +432,13 @@ class SyncRunner:
         """Uebersetzt einen Registry-Statuswechsel in ein Bus-Ereignis (F-CON-04)."""
 
         if event.status is SyncStatus.AWAITING_TAN:
-            self._emit("sync.tan_required", job=event.job_id, bank_access=event.bank_access_id)
+            self._emit("sync.tan_required", job_id=event.job_id, bank_access_id=event.bank_access_id)
         elif event.previous_status is SyncStatus.AWAITING_TAN and event.status is SyncStatus.RUNNING:
-            self._emit("sync.tan_answered", job=event.job_id, bank_access=event.bank_access_id)
+            self._emit("sync.tan_answered", job_id=event.job_id, bank_access_id=event.bank_access_id)
         self._emit(
             "sync.status",
-            job=event.job_id,
-            bank_access=event.bank_access_id,
+            job_id=event.job_id,
+            bank_access_id=event.bank_access_id,
             status=event.status.value,
         )
 

@@ -649,3 +649,6 @@
 {"ts": "2026-12-01T19:29:18Z", "kind": "task.set", "task": "T-161", "status": "running"}
 {"ts": "2026-12-01T19:40:19Z", "kind": "task.verify", "task": "T-161", "ok": false, "status": "blocked", "attempts": 2}
 {"ts": "2026-12-01T19:42:21Z", "kind": "learn", "gaps": ["external-dependency"], "task": "T-161", "improve": true}
+{"ts": "2026-12-02T13:19:09Z", "kind": "task.set", "task": "T-161", "status": "running"}
+{"ts": "2026-12-02T13:30:01Z", "kind": "task.verify", "task": "T-161", "ok": true, "status": "done", "attempts": 3}
+{"ts": "2026-12-02T14:13:39Z", "kind": "task.approve", "task": "T-161", "by": "owner"}

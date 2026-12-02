@@ -594,5 +594,5 @@ def test_ereignisse_sync_status_tan_required_tan_answered_f_con_04(tmp_path: Pat
     assert "sync.tan_answered" in types
 
     tan_required = next(event for event in events if event.type == "sync.tan_required")
-    assert tan_required.get("job") == job["job_id"]
-    assert tan_required.get("bank_access") == job["bank_access_id"]
+    assert tan_required.get("job_id") == job["job_id"]
+    assert tan_required.get("bank_access_id") == job["bank_access_id"]

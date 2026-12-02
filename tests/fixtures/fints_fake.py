@@ -97,7 +97,9 @@ __all__ = [
     "fake_balance",
     "fake_camt_xml",
     "fake_transaction",
+    "script_app_tan",
     "script_balance_only",
+    "script_bank_error",
     "script_camt_only",
     "script_consors_9010",
     "script_consors_9800",
@@ -108,6 +110,8 @@ __all__ = [
     "script_orders_empty",
     "script_orders_present",
     "script_orders_unsupported",
+    "script_sync_error",
+    "script_sync_happy",
     "script_sync_tan",
     "script_tan_app",
     "script_tan_text",
@@ -554,6 +558,33 @@ def script_tan_app() -> FakeScript:
     )
 
 
+def script_app_tan() -> FakeScript:
+    """App-Freigabe vor dem Saldo (F-SYN-04, T-142).
+
+    Die naechste lesende Abfrage verlangt eine Freigabe in der Banking-App
+    (``decoupled=True``); ``send_tan`` schliesst den Dialog ohne TAN-Wert ab und
+    liefert das Ergebnis. Fuer den M6-TAN-Dialog (T-153), der sich in jeder
+    Sitzung bei ``sync.required`` oeffnet.
+
+    Das Konto traegt die formal gueltige Test-IBAN der Sync-Skripte
+    (:func:`_sync_clean_account`), damit die M6-E2E (T-153) es ueber den
+    Anlage-Assistenten anlegen kann - der prueft die IBAN (F-KTO-04), anders als
+    :func:`fake_accounts` mit ``DE00...``.
+    """
+    return FakeScript(
+        name="app_tan",
+        accounts=(_sync_clean_account(),),
+        balance=(
+            FakeTanFlow(
+                challenges=(
+                    FakeTanChallenge("Bitte in der Banking-App bestaetigen (erfundener Testfall).", decoupled=True),
+                ),
+                result=fake_balance(),
+            ),
+        ),
+    )
+
+
 def script_ing_90_days() -> FakeScript:
     """ING 90-Tage-Regel: App-Freigabe vor dem Saldo (F-SYN-05)."""
     return FakeScript(
@@ -603,6 +634,20 @@ def script_consors_9010() -> FakeScript:
         FinTSClientError,
         "9010",
         "9010: BPD nicht abrufbar (erfundener Testfall Consorsbank)",
+    )
+
+
+def script_bank_error() -> FakeScript:
+    """Generischer Bankfehler mit Code und Klartext (F-SYN-05, T-142).
+
+    Der M6-Sync-Fehlerpfad (T-151) und der Fehler-Mapping-Test brauchen einen
+    Bankfehler mit bekanntem ``bank_code`` und ``original_text``.
+    """
+    return _error_script(
+        "bank_error",
+        FinTSClientError,
+        "9000",
+        "9000: Erfundener Bankfehler mit Klartext (Testfall)",
     )
 
 
@@ -823,13 +868,82 @@ def script_sync_tan() -> FakeScript:
     )
 
 
+#: Gueltige Test-IBAN des No-TAN-Sync-Skripts. Der Anlage-Assistent prueft die
+#: IBAN (F-KTO-04); die Konten der M6-Browser-E2E (T-151) brauchen daher eine
+#: formal gueltige, frei erfundene IBAN (D8, keine echten Konten).
+SYNC_CLEAN_IBAN: Final = SYNC_TAN_IBAN
+
+
+def _sync_clean_account() -> SEPAAccount:
+    """Ein erfundenes Konto mit gueltiger IBAN und ohne TAN-Fluss (T-151)."""
+    return SEPAAccount(
+        iban=SYNC_CLEAN_IBAN,
+        bic=FAKE_BIC,
+        accountnumber="1234567890",
+        subaccount="",
+        blz="37040044",
+    )
+
+
+def script_sync_happy() -> FakeScript:
+    """Erfolgreicher Sync ohne TAN: Saldo und ein gebuchter camt-Umsatz (T-151).
+
+    Fuer die M6-UI-E2E von F-SYN-01/F-SYN-02: ein Konto mit formal gueltiger IBAN
+    (der Anlage-Assistent prueft die IBAN, F-KTO-04) und ohne TAN-Abfrage, damit
+    der Batch-Sync ohne den TAN-Dialog (T-153) bis zum Ende laeuft und den Saldo
+    sowie die Buchungsliste aktualisiert.
+    """
+    return FakeScript(
+        name="sync_happy",
+        accounts=(_sync_clean_account(),),
+        balance=(fake_balance("1234,56"),),
+        camt_booked=(
+            fake_camt_xml(
+                (
+                    _camt_entry(
+                        amount="42.00",
+                        direction="DBIT",
+                        purpose="Erfundene Rechnung 2026-001",
+                        counterparty="Erfundene Beispiel GmbH",
+                        reference="FAKE-SYNC-HAPPY-1",
+                    ),
+                ),
+                iban=SYNC_CLEAN_IBAN,
+            ),
+        ),
+    )
+
+
+def script_sync_error() -> FakeScript:
+    """Bankfehler nach dem Kontenabruf (T-151, F-SYN-05).
+
+    Wie :func:`script_sync_happy`, aber der Saldoabruf meldet einen Bankfehler
+    mit Code 9000. Der Sync endet je Konto als ``fehler`` mit Klartext aus dem
+    Fehler-Mapping (F-SYN-05); der Klartext traegt den Code, nie ein Geheimnis
+    (N-SEC-02).
+    """
+    return FakeScript(
+        name="sync_error",
+        accounts=(_sync_clean_account(),),
+        balance=(
+            FakeBankError(
+                FinTSClientError,
+                "9000",
+                "9000: Erfundener Bankfehler mit Klartext (Testfall)",
+            ),
+        ),
+    )
+
+
 SCRIPT_FACTORIES: Final[dict[str, Callable[[], FakeScript]]] = {
     "happy_path": script_happy_path,
     "tan_text": script_tan_text,
     "tan_app": script_tan_app,
+    "app_tan": script_app_tan,
     "ing_90_days": script_ing_90_days,
     "consors_9800": script_consors_9800,
     "consors_9010": script_consors_9010,
+    "bank_error": script_bank_error,
     "wrong_pin": script_wrong_pin,
     "locked": script_locked,
     "balance_only": script_balance_only,
@@ -839,6 +953,8 @@ SCRIPT_FACTORIES: Final[dict[str, Callable[[], FakeScript]]] = {
     "orders_empty": script_orders_empty,
     "orders_unsupported": script_orders_unsupported,
     "sync_tan": script_sync_tan,
+    "sync_happy": script_sync_happy,
+    "sync_error": script_sync_error,
 }
 
 

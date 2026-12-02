@@ -1,6 +1,6 @@
 # Status finanzuebersicht
 
-_generated 2026-12-02T13:30:02Z_
+_generated 2026-12-02T14:12:02Z_
 
 Tasks: pending=0, running=0, done=157, failed=0, blocked=0, cancelled=4
 

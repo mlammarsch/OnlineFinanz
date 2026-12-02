@@ -58,17 +58,21 @@ __all__ = [
     "SearchResult",
     "SearchScope",
     "SearchValidationError",
+    "SelectionEntry",
+    "SelectionResult",
     "SortDirection",
     "SortField",
     "TransactionQuery",
     "build_count_select",
     "build_query",
+    "build_selection_select",
     "build_select",
     "build_sum_select",
     "local_today",
     "parse_amount_term",
     "resolve_period",
     "run_search",
+    "run_selection",
     "split_search_terms",
 ]
 
@@ -172,6 +176,39 @@ class SearchResult:
     items: tuple[Transaction, ...]
     total_count: int
     total_cents: int
+
+
+@dataclass(frozen=True, slots=True)
+class SelectionEntry:
+    """Schlanker Auswahl-Eintrag: ID, Version, Betrag und Waehrung (F-SEL-01, F-CON-02).
+
+    Ohne die uebrigen Buchungsfelder: die Auswahl "Alle" (F-SEL-01) braucht nur
+    die ID fuer die Batch-Aktion, die Version fuer die optimistische Pruefung
+    (F-CON-02) sowie Betrag/Waehrung/Status fuer die Auswahlsumme und die
+    Anzeige.
+    """
+
+    id: int
+    version: int
+    amount_cents: int
+    currency: str
+    status: str
+
+
+@dataclass(frozen=True, slots=True)
+class SelectionResult:
+    """Ergebnis der Auswahl-Aufloesung (F-SEL-01, F-CON-02).
+
+    ``items`` ist auf die uebergebene Grenze gekuerzt; ``total_count`` und
+    ``total_cents`` beziehen sich auf die **gesamte** gefilterte Menge.
+    ``truncated`` ist ``True``, sobald mehr Treffer existieren als geliefert
+    werden (``total_count > len(items)``), damit die UI die Grenze kennt.
+    """
+
+    items: tuple[SelectionEntry, ...]
+    total_count: int
+    total_cents: int
+    truncated: bool
 
 
 def parse_amount_term(term: str | None) -> AmountTerm | None:
@@ -466,3 +503,58 @@ def run_search(session: Session, query: TransactionQuery, *, limit: int, offset:
     total_count = int(session.scalar(build_count_select(query)) or 0)
     total_cents = int(session.scalar(build_sum_select(query)) or 0)
     return SearchResult(items=items, total_count=total_count, total_cents=total_cents)
+
+
+def build_selection_select(query: TransactionQuery) -> Select[int, int, int, str, str]:
+    """Baut die schlanke Auswahl-Abfrage (F-SEL-01, F-CON-02).
+
+    Dieselben Bedingungen und dieselbe Sortierung wie :func:`build_select`, aber
+    nur die fuenf Auswahlspalten ``id``, ``version``, ``amount_cents``,
+    ``currency`` und ``status``. Nur portable SQLAlchemy-Ausdruecke (F-SUC-06).
+    Zusammengefuehrte Buchungen sind ueber die Bedingungen ausgeschlossen
+    (F-DUP-04).
+    """
+
+    return (
+        select(
+            Transaction.id,
+            Transaction.version,
+            Transaction.amount_cents,
+            Transaction.currency,
+            Transaction.status,
+        )
+        .where(*_conditions(query))
+        .order_by(*_order_by(query))
+    )
+
+
+def run_selection(session: Session, query: TransactionQuery, *, limit: int) -> SelectionResult:
+    """Loest alle Treffer eines Filters als schlanke Auswahl auf (F-SEL-01, F-CON-02).
+
+    Nutzt denselben Filterbaustein wie die Suche, damit die Auswahl "Alle"
+    dieselbe Treffermenge ergibt wie ``GET /api/search`` ueber alle Seiten. Die
+    gelieferten Eintraege sind auf ``limit`` begrenzt; ``total_count`` und
+    ``total_cents`` beziehen sich auf die gesamte gefilterte Menge, ``truncated``
+    meldet, ob mehr Treffer existieren als geliefert werden.
+    """
+
+    statement = build_selection_select(query).limit(limit)
+    rows = session.execute(statement).all()
+    items = tuple(
+        SelectionEntry(
+            id=row.id,
+            version=row.version,
+            amount_cents=row.amount_cents,
+            currency=row.currency,
+            status=row.status,
+        )
+        for row in rows
+    )
+    total_count = int(session.scalar(build_count_select(query)) or 0)
+    total_cents = int(session.scalar(build_sum_select(query)) or 0)
+    return SelectionResult(
+        items=items,
+        total_count=total_count,
+        total_cents=total_cents,
+        truncated=total_count > len(items),
+    )

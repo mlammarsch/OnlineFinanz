@@ -7,6 +7,7 @@ import { BottomSheet } from '../../components/ui/BottomSheet'
 import { IconButton } from '../../components/ui/IconButton'
 import { useIsTouch } from '../../components/ui/hooks/useIsTouch'
 import { formatAmount } from '../../lib/format'
+import { SyncButton } from '../sync/SyncButton'
 
 /**
  * Kopf der Kontenliste (F-KTO-02, F-UI-01, F-DES-02).
@@ -123,7 +124,10 @@ function TotalInfo({ total }: { total: AccountTotal }) {
 export function AccountsHeader({ total }: AccountsHeaderProps) {
   return (
     <header className="flex flex-col gap-1">
-      <h1 className="text-balance font-semibold">Konten</h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-balance font-semibold">Konten</h1>
+        <SyncButton />
+      </div>
       <div className="flex items-center gap-1">
         <Amount cents={total.amount_cents} currency={total.currency} size="total" />
         <TotalInfo total={total} />

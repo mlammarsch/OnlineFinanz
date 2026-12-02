@@ -1,0 +1,46 @@
+Offener Befund aus T-152 (Export-Dialog), nicht Teil dieses Tasks.
+
+Titel: JSON-Export des Demo-Bestands bricht mit HTTP 500 ab (Demo faellt durch das
+F-EXP-04-Schema).
+
+Beobachtung
+-----------
+`POST /api/export` mit `{"scope":"account","account_id":<Girokonto>,"period":"all",
+"format":"json"}` gegen den Demo-Bestand (F-UI-05) liefert HTTP 500.
+
+Ursache (Serverlog des E2E-Laufs, pytest-1020)
+----------------------------------------------
+`finue/services/export.py` -> `build_export_document` -> `ExportDocumentV1.model_validate`
+wirft eine pydantic-ValidationError:
+
+    transactions.N  Value error, 'checked' ist gesetzt, dann muessen 'checked_at'
+    und 'checked_origin' gesetzt sein
+
+Der Demo-Generator (`backend/finue/demo.py`, `seed_demo`, Zeilen 295-334) setzt
+`checked = not pending and i % 4 == 0` und dazu `checked_at = utc_now() if checked
+else None`, aber **kein** `checked_origin` (bleibt NULL). Das Schema
+`docs/schemas/export-v1.schema.json` verlangt jedoch im `allOf`-Zweig, dass bei
+`checked=true` auch `checked_origin` (Enum ui/mcp/import) gesetzt ist. Analog bei
+`reconciled`. Damit verletzt der Demo-Bestand das eigene Export-Schema.
+
+Wirkung
+-------
+Jeder JSON-Export, der Demo-Buchungen mit `checked=true` einschliesst, endet mit
+einem generischen 500 ("Interner Serverfehler") - also auch der Standardweg
+"Konto, Zeitraum alle, JSON". CSV und Markdown sind nicht betroffen (keine
+Schemavalidierung).
+
+Empfehlung (ausserhalb T-152)
+-----------------------------
+`demo.py` soll beim Setzen von `checked`/`reconciled` auch `checked_origin`
+bzw. `reconciled_origin` auf `"import"` setzen (der Demo-Bestand ist importiert).
+Alternativ die Schema-Bedingung lockern - dann aber mit dem Owner klaeren
+(F-EXP-04). Neuer Test: `run_export` ueber den vollen Demo-Bestand als JSON
+(T-039-Smoke deckt nur Zeilenzahlen, nicht den Export ab).
+
+Ausweichweg im T-152-E2E
+------------------------
+`tests/e2e/m6/test_export_dialog.py::test_json_gegen_schema` prueft den
+JSON-Export daher mit `?period=90` (nur die importierten, schema-validen
+Buchungen), damit der Test die Frontend-Funktion belegt statt am Backend-Defekt
+zu scheitern.

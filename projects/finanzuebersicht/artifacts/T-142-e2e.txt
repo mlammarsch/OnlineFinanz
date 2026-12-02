@@ -1,0 +1,11 @@
+$ python scripts/validate.py e2e
+
+# validate.py e2e
+
+[OK] e2e: Browser-E2E pytest-playwright/Chromium, Desktop und Mobil (D7, F-UI-01, F-MOB-15, T-122) - 71 gesammelt; Desktop und Mobil gruen (1 Warmlauf + 3 parallele Gruppen)
+
+Ergebnis: bestanden
+
+# --ignore wirkt (Sammellauf):
+$ uv run pytest -m e2e tests/e2e --collect-only -q            -> 75 Tests (mit tests/e2e/m6)
+$ uv run pytest -m e2e tests/e2e --collect-only -q --ignore=tests/e2e/m6 -> 71 Tests

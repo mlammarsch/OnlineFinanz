@@ -8,7 +8,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react'
 
 import { queryClient } from '../api/queryClient'
-import { useServerEvents } from '../hooks/useServerEvents'
+import { ToastProvider } from '../components/ui/Toast'
+import { TanDialog, TanPromptProvider } from '../features/sync/TanDialog'
+import { useTanPrompt } from '../features/sync/useTanPrompt'
+import { EVENTS_URL, useServerEvents } from '../hooks/useServerEvents'
 
 /**
  * Theme-Grundlage der Oberflaeche (F-UI-02).
@@ -176,23 +179,44 @@ export function ThemeSwitcher() {
 }
 
 /**
- * Bindet den Ereignisstrom an den Abfrage-Client (F-UI-07, F-CON-04).
+ * Bindet den Ereignisstrom an den Abfrage-Client und den TAN-Dialog (F-UI-07,
+ * F-CON-04, F-SYN-04).
  *
  * Der Baustein rendert nichts und haengt sich nur innerhalb des
  * `QueryClientProvider` in den Lebenszyklus ein; so wird der Strom genau einmal
- * je Anwendung geoeffnet.
+ * je Anwendung geoeffnet. Jedes entpackte Ereignis erreicht zusaetzlich den
+ * app-weiten TAN-Provider ({@link TanPromptProvider}), damit `sync.tan_required`
+ * den Dialog in jeder Sitzung oeffnet - ueber **dieselbe** Ereignisverbindung
+ * (keine zweite `EventSource`).
  */
 function ServerEventsBridge() {
-  useServerEvents()
+  const { onServerEvent } = useTanPrompt()
+  useServerEvents(EVENTS_URL, onServerEvent)
   return null
 }
 
-/** Wurzel-Provider der Anwendung: Abfrage-Client und Theme (D6, F-UI-02/04/07). */
+/**
+ * Wurzel-Provider der Anwendung: Abfrage-Client, Theme, app-weiter Toast und die
+ * app-weite TAN-Abfrage (D6, F-UI-02/04/07, F-DES-08, F-SYN-04).
+ *
+ * Der `ToastProvider` liegt app-weit (Improve-Eintrag T-130), damit Hinweise aus
+ * allen Bereichen in derselben Spalte erscheinen statt in mehreren unabhaengigen
+ * Spalten. Der `TanPromptProvider` und der `TanDialog` liegen darin, weil die
+ * TAN-Abfrage Hinweise meldet und den Job liest; so erscheint sie in jeder
+ * Sitzung (F-SYN-04).
+ */
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
-      <ServerEventsBridge />
-      <ThemeProvider>{children}</ThemeProvider>
+      <ThemeProvider>
+        <ToastProvider>
+          <TanPromptProvider>
+            <ServerEventsBridge />
+            {children}
+            <TanDialog />
+          </TanPromptProvider>
+        </ToastProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   )
 }
