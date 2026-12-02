@@ -42,11 +42,29 @@ Geaendert: `backend/finue/models/import_run.py`, `backend/finue/api/routes.py`,
 
 | Befehl | Ergebnis |
 |---|---|
-| `uv run pytest tests/unit/test_status_api.py tests/unit/test_migration_0007.py -q` | 19 passed |
-| `uv run pytest tests/unit/test_api_contract.py -q` | 18 passed (mit test_migration_0006) |
+| `uv run pytest tests/unit/test_status_api.py tests/unit/test_migration_0007.py -q` | 22 passed |
+| `uv run pytest tests/unit/test_api_contract.py -q` | 13 passed (mit test_migration_0006: 18 passed) |
 | `uv run ruff check backend tests scripts` | All checks passed |
 | `uv run ruff format --check backend tests scripts` | 278 files already formatted |
 | `uv run mypy backend` | Success: no issues found in 109 source files |
+
+## Nachtrag 2026-12-02 (Verifier-Folgepruefung: Sync-Runner-Ereignis)
+
+Der Verifier bestaetigte T-165, bemangelte aber, dass `status.changed` beim neuen
+Sync-Fehllauf nur im Importpfad getestet war. In `tests/unit/test_status_api.py`
+ergaenzt (kein Produktionscode geaendert), mit dem bestehenden Fake-Client
+(`tests/fixtures/fints_fake.py`, D8, keine echten Bankzugaenge/Secrets):
+
+- `test_sync_fehlauf_meldet_status_changed[fehler]` und `[...][teilweise]`:
+  Bankfehler 9000 (nicht wiederholbar) auf einem bzw. beiden Konten; der
+  Sync-Runner (`_apply_result`) meldet genau dann `status.changed`.
+- `test_sync_erfolg_meldet_kein_status_changed`: erfolgreicher Batch meldet
+  kein `status.changed` (Nachfrist beachtet, da der Runner nach dem
+  Statuswechsel meldet).
+
+Nachweise: die drei Tests gruen; der vollstaendige Verifikationsplan oben erneut
+ausgefuehrt (22 + 13 passed, ruff/mypy gruen). Kein `task-done`; die Erweiterung
+wartet auf die unabhaengige Verifier-Folgepruefung.
 
 ## Zusatzpruefungen (Regression der beruehrten Flaechen, Exit 0)
 

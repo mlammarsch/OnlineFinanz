@@ -18,12 +18,16 @@ Kontodaten, nur offensichtliche Testmuster.
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from finue.config import Settings
@@ -32,6 +36,31 @@ from finue.models.account import Account
 from finue.models.bank import Bank, BankAccess
 from finue.models.import_run import ImportRun, ImportRunError
 from finue.models.security import UserSession
+from finue.services.bank_access import create_access
+from finue.services.bank_error_defaults import seed_defaults
+
+# Fake-Client der FinTS-Schicht (D8): kein echter Bankzugriff, keine Secrets.
+_FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "fints_fake.py"
+_SPEC = importlib.util.spec_from_file_location("fints_fake_status_api", _FIXTURE)
+if _SPEC is None or _SPEC.loader is None:  # pragma: no cover - Ladefehler der Umgebung
+    raise RuntimeError("fints_fake.py konnte nicht geladen werden")
+fints_fake = importlib.util.module_from_spec(_SPEC)
+sys.modules[_SPEC.name] = fints_fake
+_SPEC.loader.exec_module(fints_fake)
+
+FakeClient = fints_fake.FakeFinTS3PinTanClient
+FakeScript = fints_fake.FakeScript
+FakeBankError = fints_fake.FakeBankError
+FinTSClientError = fints_fake.FinTSClientError
+fake_accounts = fints_fake.fake_accounts
+fake_balance = fints_fake.fake_balance
+FAKE_PIN = fints_fake.FAKE_PIN
+FAKE_PRODUCT_ID = fints_fake.FAKE_PRODUCT_ID
+FAKE_USER_ID = fints_fake.FAKE_USER_ID
+FAKE_BANK_IDENTIFIER = fints_fake.FAKE_BANK_IDENTIFIER
+FAKE_SERVER = fints_fake.FAKE_SERVER
+FAKE_IBAN_GIRO = fints_fake.FAKE_IBAN_GIRO
+FAKE_IBAN_CARD = fints_fake.FAKE_IBAN_CARD
 
 UTC = timezone.utc
 
@@ -378,3 +407,159 @@ def test_endpunkt_haengt_an_der_auth_naht(tmp_path: Path) -> None:
         assert client.get("/api/status").status_code == 401
         assert client.post("/api/status/errors/1/acknowledge").status_code == 401
         assert client.post("/api/status/errors/acknowledge-all").status_code == 401
+
+
+# ------------------------------------------ Sync-Runner: status.changed (F-CON-04)
+
+
+class _SharedClientFactory:
+    """Liefert fuer alle Dialoge eines Laufs denselben Fake-Client (D8)."""
+
+    def __init__(self, script: Any) -> None:
+        self._script = script
+        self._client: Any | None = None
+
+    def __call__(self, **kwargs: Any) -> Any:
+        if self._client is None:
+            self._client = FakeClient(script=self._script, **kwargs)
+        return self._client
+
+
+def _make_sync_app(tmp_path: Path, script: Any) -> FastAPI:
+    """App mit Fake-Client fuer einen echten Sync-Lauf (kein Bankzugriff, D8)."""
+
+    settings = Settings(
+        _env_file=None,
+        database_url=f"sqlite:///{(tmp_path / 'status_sync.db').as_posix()}",
+        data_dir=tmp_path,
+        fints_product_id=FAKE_PRODUCT_ID,
+    )
+    return create_app(settings, sync_client_factory=_SharedClientFactory(script))
+
+
+def _seed_sync_access(client: TestClient) -> int:
+    """Legt einen Zugang mit zwei aktiven FinTS-Konten an (store_pin=False)."""
+
+    with _session(client) as session:
+        access = create_access(
+            session,
+            blz=FAKE_BANK_IDENTIFIER,
+            login_name=FAKE_USER_ID,
+            store_pin=False,
+            bank_name="Erfundene Testbank",
+        )
+        access.bank.fints_url = FAKE_SERVER
+        for name, iban in (("Giro", FAKE_IBAN_GIRO), ("Kreditkarte", FAKE_IBAN_CARD)):
+            session.add(
+                Account(
+                    name=f"Erfundenes {name}konto",
+                    iban=iban,
+                    currency="EUR",
+                    source="fints",
+                    bank_access_id=access.id,
+                    active=True,
+                )
+            )
+        seed_defaults(session)
+        session.commit()
+        return access.id
+
+
+def _sync_script(*balance_outcomes: Any) -> Any:
+    """Skript mit zwei Konten und den uebergebenen Saldo-Ergebnissen (D8)."""
+
+    return FakeScript(name="status_sync", accounts=fake_accounts(), balance=tuple(balance_outcomes))
+
+
+def _start_sync(client: TestClient, access_id: int) -> dict[str, Any]:
+    response = client.post("/api/sync", json={"bank_access_id": access_id, "pin": FAKE_PIN})
+    assert response.status_code == 202, response.text
+    job: dict[str, Any] = response.json()["jobs"][0]
+    return job
+
+
+def _wait_terminal(client: TestClient, job_id: str, *, timeout: float = 5.0) -> str:
+    """Wartet, bis der Job einen Endzustand erreicht, und liefert den Status."""
+
+    deadline = time.monotonic() + timeout
+    status = "laeuft"
+    while time.monotonic() < deadline:
+        status = client.get(f"/api/sync/jobs/{job_id}").json()["status"]
+        if status in {"erfolgreich", "teilweise", "fehler", "abgebrochen", "zeitueberschreitung"}:
+            return status
+        time.sleep(0.01)
+    raise AssertionError(f"Sync-Job erreichte keinen Endzustand, zuletzt: {status!r}")
+
+
+def _wait_event(events: list[str], event_type: str, *, timeout: float = 3.0) -> bool:
+    """Wartet begrenzt auf ein Ereignis (der Runner meldet nach dem Status)."""
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if event_type in events:
+            return True
+        time.sleep(0.01)
+    return False
+
+
+@pytest.mark.parametrize(
+    ("name", "outcomes", "expected"),
+    [
+        (
+            "fehler",
+            (
+                FakeBankError(FinTSClientError, "9000", "9000: Erfundener Bankfehler (Testfall)"),
+                FakeBankError(FinTSClientError, "9000", "9000: Erfundener Bankfehler (Testfall)"),
+            ),
+            "fehler",
+        ),
+        (
+            "teilweise",
+            (
+                fake_balance("10,00"),
+                FakeBankError(FinTSClientError, "9000", "9000: Erfundener Bankfehler (Testfall)"),
+            ),
+            "teilweise",
+        ),
+    ],
+)
+def test_sync_fehlauf_meldet_status_changed(
+    tmp_path: Path,
+    name: str,
+    outcomes: tuple[Any, ...],
+    expected: str,
+) -> None:
+    """F-CON-04/F-UI-08: ein Sync-Fehllauf (fehler/teilweise) meldet status.changed.
+
+    Ein Konto scheitert am Bankfehler 9000 (nicht wiederholbar); der Runner
+    protokolliert ``fehler`` bzw. bei einem erfolgreichen zweiten Konto
+    ``teilweise``. Genau dann meldet er ``status.changed``.
+    """
+
+    app = _make_sync_app(tmp_path, _sync_script(*outcomes))
+    with TestClient(app) as client:
+        events: list[str] = []
+        client.app.state.services.event_bus.subscribe(lambda event: events.append(event.type))
+        access_id = _seed_sync_access(client)
+
+        job = _start_sync(client, access_id)
+
+        assert _wait_terminal(client, job["job_id"]) == expected
+        assert _wait_event(events, "status.changed"), f"status.changed fehlt fuer {name}: {events}"
+
+
+def test_sync_erfolg_meldet_kein_status_changed(tmp_path: Path) -> None:
+    """F-CON-04/F-UI-08: ein erfolgreicher Sync meldet kein status.changed."""
+
+    app = _make_sync_app(tmp_path, _sync_script(fake_balance("10,00"), fake_balance("20,00")))
+    with TestClient(app) as client:
+        events: list[str] = []
+        client.app.state.services.event_bus.subscribe(lambda event: events.append(event.type))
+        access_id = _seed_sync_access(client)
+
+        job = _start_sync(client, access_id)
+
+        assert _wait_terminal(client, job["job_id"]) == "erfolgreich"
+        # Kurze Nachfrist: der Runner meldet erst nach dem Statuswechsel.
+        time.sleep(0.1)
+        assert "status.changed" not in events, events
