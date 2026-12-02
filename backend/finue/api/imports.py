@@ -498,6 +498,10 @@ def execute_import_route(
     )
     event_bus.emit("import.finished", account=payload.account_id, run=run.id)
     event_bus.emit("transaction.changed", account=payload.account_id)
+    # F-UI-08: Ein fehlgeschlagener oder teilweiser Lauf ist ein neuer offener
+    # Fehler; die Statusseite zieht darueber ohne Neuladen nach (F-CON-04).
+    if run.status in {"fehler", "teilweise"}:
+        event_bus.emit("status.changed")
     return run_view(run)
 
 

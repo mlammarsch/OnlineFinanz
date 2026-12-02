@@ -7,7 +7,8 @@ Auftrag).
 Der Test faehrt echte ``upgrade``/``downgrade``-Laeufe gegen eine Datei-basierte
 SQLite-Datenbank in ``tmp_path``:
 
-* ``0006`` ist der einzige Head und folgt auf ``0005`` (Head-Nachweis),
+* ``0006`` folgt auf ``0005`` und liegt in der linearen Historie (Head-Nachweis
+  liegt bei der jeweils juengsten Migration, hier 0007),
 * nach ``upgrade head`` traegt ``standing_order`` die beiden neuen, nullable
   Datumsspalten ``first_execution`` und ``last_execution``,
 * das Schema weicht nach ``upgrade head`` nicht von den Modellen ab,
@@ -42,20 +43,25 @@ DOWN_REVISION: Final[str] = "0005"
 NEW_COLUMNS: Final[tuple[str, str]] = ("first_execution", "last_execution")
 
 
-def test_migration_0006_is_single_head_after_0005(tmp_path: Path) -> None:
-    """0006 ist der einzige Head und folgt auf 0005 (Head-Nachweis, N-DB-03)."""
+def test_migration_0006_follows_0005_in_history(tmp_path: Path) -> None:
+    """0006 folgt auf 0005 und ist Teil der linearen Historie (N-DB-03).
+
+    Geprueft wird die Kante ``0006 -> 0005`` und die Erreichbarkeit vom Head
+    aus; spaetere Migrationen (0007, ...) verschieben den Head, brechen diese
+    Pruefung aber nicht.
+    """
 
     config = build_alembic_config(tmp_path / "migration_0006_head.db")
     script = ScriptDirectory.from_config(config)
-
-    heads = list(script.get_heads())
-    assert heads == [REVISION], f"Erwartet wurde der Head {REVISION}, gefunden: {heads}"
 
     revision = script.get_revision(REVISION)
     assert revision is not None, f"Revision {REVISION} fehlt in versions/"
     assert revision.down_revision == DOWN_REVISION, (
         f"{REVISION} muss auf {DOWN_REVISION} folgen, gefunden: {revision.down_revision}"
     )
+
+    revisions = {item.revision for item in script.walk_revisions()}
+    assert REVISION in revisions, f"{REVISION} fehlt in der linearen Historie: {sorted(revisions)}"
 
 
 def test_migration_0006_adds_nullable_execution_dates(tmp_path: Path) -> None:

@@ -346,6 +346,24 @@ CONTRACT: dict[str, RouteContract] = {
         kind="aktion",
         reason="Einzelne Sitzung abmelden, idempotent (F-CON-06)",
     ),
+    "/api/status": RouteContract(
+        frozenset({"GET"}),
+        kind="lesen",
+        reason=(
+            "Statusseite: letzter Sync je Bankzugang, offene Fehler (begrenzt per limit), "
+            "aktive Sitzungen; ohne Backup-/MCP-Abschnitte (F-UI-08, F-SYN-07, F-CON-06)"
+        ),
+    ),
+    "/api/status/errors/{run_id}/acknowledge": RouteContract(
+        frozenset({"POST"}),
+        kind="setzen",
+        reason="Offenen Fehler quittieren, Setz-Semantik und idempotent, kein 409 (F-UI-08, F-CON-01)",
+    ),
+    "/api/status/errors/acknowledge-all": RouteContract(
+        frozenset({"POST"}),
+        kind="setzen",
+        reason="Alle offenen Fehler quittieren, Setz-Semantik und idempotent (F-UI-08, F-CON-01)",
+    ),
     "/api/app-info": RouteContract(
         frozenset({"GET"}),
         kind="lesen",

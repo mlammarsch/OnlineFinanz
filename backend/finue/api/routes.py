@@ -38,6 +38,7 @@ from finue.api import (
     search,
     sessions,
     standing_orders,
+    status,
     sync,
     transaction_list,
     transactions,
@@ -92,6 +93,8 @@ def build_protected_router() -> APIRouter:
     protected.include_router(standing_orders.router)
     # Sitzungsuebersicht und Abmelden einzelner Sitzungen (T-102, F-CON-06).
     protected.include_router(sessions.router)
+    # Statusseite und Quittierung fehlgeschlagener Laeufe (T-165, F-UI-08, F-SYN-07).
+    protected.include_router(status.router)
     # Sync-Anstoesse, TAN-Endpunkte und Sync-Protokoll (T-112, F-SYN-01/02/04/07/10/11).
     protected.include_router(sync.router)
     # Server-Sent Events: Aenderungsbenachrichtigung an alle Sitzungen (T-101, F-CON-04).

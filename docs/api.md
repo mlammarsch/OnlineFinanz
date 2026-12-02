@@ -1307,6 +1307,88 @@ Produktionsbuild gegen einen Server im Entwicklungsmodus fahren koennen.
   `account.changed` mit der ID `account` (F-CON-04); die UI laedt daraufhin die
   Kontenliste neu.
 
+## Statusseite und Quittierung (F-UI-08, F-SYN-07, F-CON-06)
+
+Die Fachlogik liegt in `backend/finue/services/status.py`; der Router
+`backend/finue/api/status.py` uebersetzt nur HTTP. Die Statusseite (Einstellungen
+-> Status) fasst zusammen, was der Bestand ueber Sync, offene Fehler und aktive
+Sitzungen hergibt.
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/api/status` | Letzter Sync je Bankzugang, offene Fehler, aktive Sitzungen (F-UI-08) |
+| POST | `/api/status/errors/{run_id}/acknowledge` | Einen offenen Fehler quittieren (idempotent, F-UI-08) |
+| POST | `/api/status/errors/acknowledge-all` | Alle offenen Fehler quittieren (idempotent, F-UI-08) |
+
+`GET /api/status` antwortet mit einem Objekt (kein Listenumschlag):
+
+```json
+{
+  "bank_accesses": [
+    {
+      "id": 1,
+      "name": "Erfundene Testbank",
+      "bank": "Erfundene Testbank",
+      "last_sync_at": "2026-12-02T08:00:00Z",
+      "last_status": "fehler",
+      "error_code": "9800",
+      "message": "Die Bank meldet einen wiederholbaren Fehler."
+    }
+  ],
+  "open_errors": [
+    {
+      "run_id": 7,
+      "account_id": 1,
+      "kind": "sync",
+      "status": "fehler",
+      "started_at": "2026-12-02T08:00:00Z",
+      "finished_at": "2026-12-02T08:00:05Z",
+      "failed_count": 1,
+      "message": "Sync fehlgeschlagen.",
+      "error_code": "9800"
+    }
+  ],
+  "unacknowledged_count": 1,
+  "sessions": [
+    { "id": 1, "device": "Firefox auf Windows", "last_seen_at": "2026-12-02T08:01:00Z",
+      "expires_at": "2026-12-02T20:01:00Z", "current": false }
+  ]
+}
+```
+
+- `bank_accesses` traegt je Zugang den Anzeigenamen (der Bankname; ein Zugang
+  fuehrt keinen eigenen Namen), die Bank, den letzten Sync-Zeitpunkt, den
+  letzten Sync-Status nach F-SYN-07 sowie Fehlercode und Klartext des letzten
+  Laufs. **Keine** Benutzerkennung, **kein** PIN-Chiffretext, **keine**
+  Dialogdaten (N-SEC-02).
+- `open_errors` sind fehlgeschlagene oder teilweise Laeufe **ohne Quittierung**,
+  jüngste zuerst. `unacknowledged_count` zaehlt **alle** offenen Fehler; die
+  Liste ist per `limit` begrenzt (Standard 50, maximal `api_max_page_size`,
+  SPEC F-MCP-11).
+- `sessions` entspricht `GET /api/sessions` (F-CON-06): `device`, letzter
+  Zugriff und `current`. Das Feld ist ebenfalls per `limit` begrenzt.
+- **Nicht** Teil der Antwort: Backup-Jobs (M8) und MCP-Tokens (M9). M8 und M9
+  ergaenzen diese Abschnitte (Entscheidung in `decisions.md`).
+
+`POST /api/status/errors/{run_id}/acknowledge` setzt `acknowledged_at`
+(Setz-Semantik, F-CON-01) und ist **idempotent**:
+
+```json
+{ "run_id": 7, "acknowledged_at": "2026-12-02T08:05:00Z", "already_acknowledged": false }
+```
+
+- Ein unbekannter Lauf oder ein Lauf, der kein offener Fehler ist (z. B.
+  `erfolgreich`, `abgebrochen`, `zeitueberschreitung`), liefert **404**
+  (`not_found`); ein wiederholter Aufruf liefert **kein** 409, sondern denselben
+  Stand mit `already_acknowledged: true`.
+- `POST /api/status/errors/acknowledge-all` quittiert alle offenen Fehler in
+  einer Transaktion und antwortet `{ "acknowledged": 2, "unacknowledged_count": 0 }`
+  (ein zweiter Aufruf liefert `acknowledged: 0`).
+- Bei einer tatsaechlichen Quittierung meldet die Route das Ereignis
+  `status.changed` (F-CON-04); derselbe Ereignistyp erscheint bei einem neuen
+  Fehllauf aus Sync oder Datei-Import, damit die Statusanzeige ohne Neuladen
+  nachzieht.
+
 ## Vertragstest
 
 `tests/unit/test_api_contract.py` ist die Guardrail: jede schreibende Route

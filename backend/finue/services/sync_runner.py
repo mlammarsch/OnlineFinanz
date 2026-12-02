@@ -369,6 +369,12 @@ class SyncRunner:
             # Meldung; ein Sync-Ergebnis traegt keine Gesamtmeldung.
             if result.message is not None:
                 tracked.message = result.message
+        # F-UI-08: Ein fehlgeschlagener oder teilweiser Sync ist ein neuer
+        # offener Fehler; die Statusseite zieht darueber ohne Neuladen nach
+        # (F-CON-04). Nur die abschliessenden Fehlerstatus zaehlen; Abbruch und
+        # Zeitueberschreitung sind keine offenen Fehler (services/status.py).
+        if result.status in {"fehler", "teilweise"}:
+            self._emit("status.changed")
 
     def _register(self, job: SyncJob) -> _TrackedJob:
         tracked = _TrackedJob(job=job)

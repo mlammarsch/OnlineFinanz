@@ -86,6 +86,11 @@ class ImportRun(Base, VersionedMixin, TimestampMixin):
     )
     finished_at: Mapped[UtcDateTime | None] = mapped_column(UtcDateTime, nullable=True)
 
+    # Quittierung eines fehlgeschlagenen oder teilweisen Laufs (F-UI-08, T-165):
+    # NULL bedeutet "offener Fehler", ein gesetzter Zeitstempel "quittiert".
+    # Die Quittierung ist Setz-Semantik (F-CON-01): einmal gesetzt bleibt gesetzt.
+    acknowledged_at: Mapped[UtcDateTime | None] = mapped_column(UtcDateTime, nullable=True)
+
     # Ergebniszähler (F-SYN-07, F-IMP-06)
     new_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     skipped_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
