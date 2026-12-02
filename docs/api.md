@@ -162,6 +162,26 @@ Waehrung werden unter `foreign` **getrennt ausgewiesen und nicht addiert**
 (Regel in `projects/finanzuebersicht/decisions.md`). Archivierte Konten zaehlen
 nicht mit (F-KTO-06). Dieselbe Regel gilt fuer die Gruppensumme.
 
+### Badge ungepruefter Buchungen (F-KTO-09)
+
+`GET /api/accounts` und `GET /api/groups` liefern je Konto bzw. Gruppe
+`unchecked_count`: die Anzahl der Buchungen ohne Kennzeichen "geprueft". Die
+Zaehlung liegt in `backend/finue/services/accounts.py`
+(`unchecked_counts_by_account`) und erfolgt in **einer** gruppierten Abfrage je
+Liste (kein N+1, N-DB-01). Regeln (Herleitung in
+`projects/finanzuebersicht/decisions.md`):
+
+- Zusammengefuehrte Buchungen (`merged=true`, F-DUP-04) zaehlen **nicht**.
+- Vorgemerkte Buchungen (`status='vorgemerkt'`) zaehlen **mit**, solange sie
+  nicht geprueft sind: Sie stehen in der Buchungsliste (F-BUC-02) und tragen
+  dasselbe Kennzeichen wie gebuchte Buchungen (F-BUC-04).
+- Der Gruppenwert summiert die aktiven Mitgliedskonten (F-KTO-06); archivierte
+  Konten und ihre Buchungen zaehlen nicht.
+- Eine Aenderung am Kennzeichen "geprueft" loest `transaction.changed` aus
+  (T-108, F-CON-04); das Ereignis invalidiert in der UI die Ressourcenwurzeln
+  `accounts` und `groups` (`frontend/src/api/events.ts`), sodass das Badge ohne
+  Neuladen nachzieht (F-UI-07).
+
 ### Endpunkte
 
 | Methode | Pfad | Zweck |
@@ -842,6 +862,7 @@ Erkennung, `import_preview.build_preview`, `import_run.execute_import`,
 | GET/PATCH/DELETE | `/api/import-templates/{id}` | Vorlage ansehen/pflegen/loeschen, Aenderung mit `version` (F-IMP-05, F-CON-02) |
 | GET | `/api/accounts/{id}/standing-orders` | Auftragsbereich eines Kontos (F-AUF-02/04/05) |
 | GET | `/api/standing-orders` | Auftragsbereiche aller FinTS-Konten, paginiert (F-AUF-04/05) |
+| GET | `/api/standing-orders/overview?months=N` | Kontouebergreifende Auftrags-Uebersicht mit Monatssummen (F-AUF-06) |
 
 ### Ablauf
 
@@ -918,6 +939,57 @@ Wert liefert 422 `validation_error`. Der Zeitraum laeuft von "heute"
   Monatsletzten geklemmt (31. -> 28./29./30.). Ein befristeter Auftrag endet mit
   `last_execution`; ein Terminauftrag zaehlt genau einmal.
 - Bei `unavailable` und `none` fehlt `projection` (F-AUF-05).
+
+### Kontouebergreifende Uebersicht (F-AUF-06)
+
+`GET /api/standing-orders/overview?months=N` liefert die erwarteten
+Auftragsausfuehrungen der aktiven FinTS-Konten je Kalendermonat mit Summe pro
+Waehrung, rein lesend (F-AUF-03). `months` ist der Zeitraum in Monaten: Standard
+`12`, zulaessig `1`..`24`, sonst 422 `validation_error`. Das Fenster beginnt mit
+dem laufenden Monat ("heute" aus der Uhr, Europe/Berlin, N-OPS-06) und endet mit
+dem letzten Tag des letzten Monats; der erste Eintrag ist der laufende Monat.
+Archivierte Konten (F-KTO-06) und Datei-Konten sind ausgenommen. Die Berechnung
+baut auf `finue/services/standing_orders.py` (`orders_overview`,
+`execution_dates`) auf; die Auftraege aller betrachteten Konten werden in
+**einer** Abfrage geladen (kein N+1).
+
+```json
+{
+  "months": 12,
+  "start": "2026-12-02",
+  "end": "2027-11-30",
+  "items": [
+    {
+      "month": "2026-12",
+      "total_count": 2,
+      "totals": [ { "currency": "EUR", "sum_cents": -363900, "count": 2 } ],
+      "executions": [
+        {
+          "account_id": 1,
+          "account_name": "Giro",
+          "order_id": 4,
+          "kind": "dauerauftrag",
+          "counterparty": "Vermieter",
+          "amount_cents": 120000,
+          "currency": "EUR",
+          "date": "2026-12-01"
+        }
+      ],
+      "truncated": false
+    }
+  ]
+}
+```
+
+- `totals` ist die Summe je Waehrung in ganzen Cent; ein Termin- oder
+  Dauerauftrag ist eine ausgehende Zahlung, der Beitrag ist daher negativ
+  (Konvention wie F-AUF-01). Fehlt die Auftragswaehrung, gilt die Kontowaehrung.
+  Andere Waehrungen werden getrennt ausgewiesen und nicht addiert (T-088-Regel).
+- `executions` traegt Konto, Empfaenger, Betrag und Ausfuehrungsdatum (F-AUF-06);
+  ein Auftrag ohne Betrag traegt `amount_cents: null` bei und zaehlt 0.
+- `total_count` und `totals` decken **alle** Ausfuehrungen des Monats ab; die
+  Liste `executions` ist auf `MAX_EXECUTIONS_PER_MONTH` (100) begrenzt.
+  `truncated=true` zeigt eine Kuerzung an (begrenzte Zeilenzahl).
 
 ## Sync (F-SYN-01/02/04/07/10/11)
 

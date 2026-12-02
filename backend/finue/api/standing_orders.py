@@ -34,9 +34,15 @@ from finue.models.standing_order import StandingOrder
 from finue.services.accounts import AccountNotFound, list_accounts
 from finue.services.search import local_today
 from finue.services.standing_orders import (
+    OrdersOverview,
     OrdersState,
+    OverviewCurrencyTotal,
+    OverviewExecution,
+    OverviewMonth,
     get_orders_state,
+    orders_overview,
     resolve_horizon_days,
+    resolve_overview_months,
 )
 
 __all__ = ["router"]
@@ -94,6 +100,50 @@ class StandingOrdersListResponse(BaseModel):
 
     items: list[AccountStandingOrdersView]
     next_cursor: str | None = None
+
+
+class OrderExecutionView(BaseModel):
+    """Eine erwartete Auftragsausfuehrung in der Uebersicht (F-AUF-06).
+
+    ``amount_cents`` ist der Beitrag zur Monatssumme (negativ, weil ausgehend;
+    F-AUF-01) oder ``None``, wenn der Auftrag keinen Betrag traegt.
+    """
+
+    account_id: int
+    account_name: str
+    order_id: int
+    kind: str
+    counterparty: str | None
+    amount_cents: int | None
+    currency: str
+    date: date
+
+
+class OverviewCurrencyTotalView(BaseModel):
+    """Monatssumme einer Waehrung (F-AUF-06)."""
+
+    currency: str
+    sum_cents: int
+    count: int
+
+
+class OverviewMonthView(BaseModel):
+    """Ein Kalendermonat der Auftrags-Uebersicht (F-AUF-06)."""
+
+    month: str
+    total_count: int
+    totals: list[OverviewCurrencyTotalView]
+    executions: list[OrderExecutionView]
+    truncated: bool
+
+
+class OrdersOverviewView(BaseModel):
+    """Kontouebergreifende Auftrags-Uebersicht mit Monatssummen (F-AUF-06)."""
+
+    months: int
+    start: date
+    end: date
+    items: list[OverviewMonthView]
 
 
 # ---------------------------------------------------------------- Uebersetzung
@@ -156,6 +206,50 @@ def _page(
     return window, next_cursor
 
 
+def _execution_dto(execution: OverviewExecution) -> OrderExecutionView:
+    """Uebersetzt eine Ausfuehrung in das API-DTO (F-AUF-06)."""
+
+    return OrderExecutionView(
+        account_id=execution.account_id,
+        account_name=execution.account_name,
+        order_id=execution.order_id,
+        kind=execution.kind,
+        counterparty=execution.counterparty,
+        amount_cents=execution.amount_cents,
+        currency=execution.currency,
+        date=execution.date,
+    )
+
+
+def _currency_total_dto(total: OverviewCurrencyTotal) -> OverviewCurrencyTotalView:
+    """Uebersetzt eine Monatssumme in das API-DTO (F-AUF-06)."""
+
+    return OverviewCurrencyTotalView(currency=total.currency, sum_cents=total.sum_cents, count=total.count)
+
+
+def _month_dto(month: OverviewMonth) -> OverviewMonthView:
+    """Uebersetzt einen Monat der Uebersicht in das API-DTO (F-AUF-06)."""
+
+    return OverviewMonthView(
+        month=month.month,
+        total_count=month.total_count,
+        totals=[_currency_total_dto(total) for total in month.totals],
+        executions=[_execution_dto(execution) for execution in month.executions],
+        truncated=month.truncated,
+    )
+
+
+def _overview_dto(overview: OrdersOverview) -> OrdersOverviewView:
+    """Uebersetzt die Auftrags-Uebersicht in das API-DTO (F-AUF-06)."""
+
+    return OrdersOverviewView(
+        months=overview.months,
+        start=overview.start,
+        end=overview.end,
+        items=[_month_dto(month) for month in overview.items],
+    )
+
+
 # ------------------------------------------------------------------- Routen
 
 
@@ -215,3 +309,28 @@ def list_standing_orders(
         views.append(_account_view(account.id, state))
     page_items, next_cursor = _page(views, params.limit, params.cursor)
     return StandingOrdersListResponse(items=page_items, next_cursor=next_cursor)
+
+
+@router.get("/standing-orders/overview", response_model=OrdersOverviewView)
+def standing_orders_overview(
+    months: int | None = None,
+    session: Session = Depends(get_session),
+    clock: Callable[[], datetime] = Depends(get_clock),
+) -> OrdersOverviewView:
+    """Kontouebergreifende Monatsuebersicht der aktiven Auftraege (F-AUF-06).
+
+    ``months`` waehlt den Zeitraum in Monaten (1..24, Standard 12); ein anderer
+    Wert ist ein Eingabefehler (422). Betrachtet werden nur aktive FinTS-Konten
+    (archivierte Konten und Datei-Konten sind ausgenommen). Je Monat liefert die
+    Antwort die erwarteten Ausfuehrungen (Konto, Empfaenger, Betrag, Datum) und
+    die Summe je Waehrung; die Ausfuehrungsliste ist je Monat begrenzt
+    (``truncated``). Rein lesend (F-AUF-03). "Heute" kommt aus der injizierbaren
+    Uhr in Europe/Berlin (N-OPS-06).
+    """
+
+    try:
+        resolved = resolve_overview_months(months)
+    except ValueError as exc:
+        raise ValidationApiError(str(exc)) from exc
+    overview = orders_overview(session, months=resolved, today=local_today(clock))
+    return _overview_dto(overview)

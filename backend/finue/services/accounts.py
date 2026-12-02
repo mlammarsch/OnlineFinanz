@@ -73,6 +73,7 @@ __all__ = [
     "rename_group",
     "reorder_groups",
     "set_archived",
+    "unchecked_counts_by_account",
     "update_account",
     "validate_iban",
 ]
@@ -247,7 +248,12 @@ class GroupAccount:
 
 @dataclass(frozen=True, slots=True)
 class GroupSummary:
-    """Gruppe mit Mitgliedern, Kontenzahl und Summe (F-KTO-03)."""
+    """Gruppe mit Mitgliedern, Kontenzahl und Summe (F-KTO-03).
+
+    ``unchecked_count`` ist die Anzahl ungepruefter Buchungen der aktiven
+    Mitglieder (F-KTO-09); sie wird ueber **eine** gruppierte Abfrage der
+    Mitgliedskonten ermittelt (kein N+1).
+    """
 
     id: int
     name: str
@@ -255,6 +261,7 @@ class GroupSummary:
     version: int
     member_ids: tuple[int, ...]
     account_count: int
+    unchecked_count: int
     currency: str
     amount_cents: int
     foreign: tuple[CurrencyBucket, ...]
@@ -401,6 +408,41 @@ def latest_sync_times(session: Session, account_ids: Iterable[int]) -> dict[int,
         if finished_at is not None:
             result[account_id] = cast(datetime, finished_at)
     return result
+
+
+def unchecked_counts_by_account(session: Session, account_ids: Iterable[int]) -> dict[int, int]:
+    """Zaehlt je Konto die ungeprueften Buchungen (F-KTO-09).
+
+    Eine einzige gruppierte Aggregatabfrage fuer alle uebergebenen Konten
+    (kein N+1, N-DB-01). Zusammengefuehrte Buchungen (``merged=True``,
+    F-DUP-04) sind Dublettenmarkierungen und zaehlen nicht mit. Vorgemerkte
+    Buchungen zaehlen mit, sofern sie nicht geprueft sind (Entscheidung in
+    ``decisions.md``): Sie stehen in der Buchungsliste (F-BUC-02) und tragen
+    dasselbe Kennzeichen "geprueft" wie gebuchte Buchungen (F-BUC-04).
+
+    Args:
+        session: SQLAlchemy-Session (nur lesend).
+        account_ids: Konten, fuer die gezaehlt wird. Unbekannte IDs liefern
+            keinen Eintrag.
+
+    Returns:
+        Abbildung Konto-ID -> Anzahl ungepruefter Buchungen; Konten ohne solche
+        Buchungen fehlen in der Abbildung.
+    """
+
+    ids = list(account_ids)
+    if not ids:
+        return {}
+    stmt = (
+        select(Transaction.account_id, func.count())
+        .where(
+            Transaction.account_id.in_(ids),
+            Transaction.checked.is_(False),
+            Transaction.merged.is_(False),
+        )
+        .group_by(Transaction.account_id)
+    )
+    return {int(account_id): int(count) for account_id, count in session.execute(stmt).all()}
 
 
 def compute_total(accounts: Iterable[Account], *, default_currency: str = DEFAULT_CURRENCY) -> TotalComposition:
@@ -729,7 +771,12 @@ def delete_account(
 # --------------------------------------------------------------------- Gruppen
 
 
-def _group_summary(group: AccountGroup, members: list[Account], default_currency: str) -> GroupSummary:
+def _group_summary(
+    group: AccountGroup,
+    members: list[Account],
+    default_currency: str,
+    unchecked_count: int,
+) -> GroupSummary:
     """Baut die Gruppenansicht mit Summe nach der Fremdwaehrungsregel (F-KTO-02/03)."""
 
     amount_cents = 0
@@ -757,6 +804,7 @@ def _group_summary(group: AccountGroup, members: list[Account], default_currency
         version=group.version,
         member_ids=tuple(member_ids),
         account_count=len(member_ids),
+        unchecked_count=unchecked_count,
         currency=default_currency,
         amount_cents=amount_cents,
         foreign=foreign,
@@ -765,14 +813,28 @@ def _group_summary(group: AccountGroup, members: list[Account], default_currency
 
 
 def list_groups(session: Session, *, default_currency: str = DEFAULT_CURRENCY) -> list[GroupSummary]:
-    """Listet Gruppen samt aktiven Mitgliedern, Kontenzahl und Summe (F-KTO-03)."""
+    """Listet Gruppen samt aktiven Mitgliedern, Kontenzahl und Summe (F-KTO-03).
+
+    Die Anzahl ungepruefter Buchungen je Gruppe (F-KTO-09) kommt aus **einer**
+    gruppierten Abfrage ueber alle aktiven Mitgliedskonten (kein N+1).
+    """
 
     groups = list(session.scalars(select(AccountGroup).order_by(AccountGroup.sort_order, AccountGroup.id)))
     members_by_group: dict[int, list[Account]] = {}
     for account in list_accounts(session, archived=False):
         if account.group_id is not None:
             members_by_group.setdefault(account.group_id, []).append(account)
-    return [_group_summary(group, members_by_group.get(group.id, []), default_currency) for group in groups]
+    member_ids = [account.id for members in members_by_group.values() for account in members]
+    counts = unchecked_counts_by_account(session, member_ids)
+    return [
+        _group_summary(
+            group,
+            members_by_group.get(group.id, []),
+            default_currency,
+            sum(counts.get(member.id, 0) for member in members_by_group.get(group.id, [])),
+        )
+        for group in groups
+    ]
 
 
 def create_group(session: Session, *, name: object, sort_order: object = 0) -> AccountGroup:

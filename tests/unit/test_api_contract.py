@@ -305,6 +305,14 @@ CONTRACT: dict[str, RouteContract] = {
         reason="Auftragsbestand aller FinTS-Konten, paginiert (F-AUF-04/05)",
         is_list=True,
     ),
+    "/api/standing-orders/overview": RouteContract(
+        frozenset({"GET"}),
+        kind="lesen",
+        reason=(
+            "Kontouebergreifende Auftrags-Uebersicht mit Monatssummen, nur aktive "
+            "FinTS-Konten, begrenzte Zeilenzahl (F-AUF-06)"
+        ),
+    ),
     "/api/sessions": RouteContract(
         frozenset({"GET"}),
         kind="lesen",

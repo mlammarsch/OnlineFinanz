@@ -61,6 +61,7 @@ class GroupView(BaseModel):
     version: int
     member_ids: list[int]
     account_count: int
+    unchecked_count: int
     currency: str
     amount_cents: int
     foreign: list[ForeignTotal]
@@ -112,6 +113,7 @@ def _group_dto(summary: GroupSummary) -> GroupView:
         version=summary.version,
         member_ids=list(summary.member_ids),
         account_count=summary.account_count,
+        unchecked_count=summary.unchecked_count,
         currency=summary.currency,
         amount_cents=summary.amount_cents,
         foreign=[

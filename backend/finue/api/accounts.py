@@ -45,6 +45,7 @@ from finue.services.accounts import (
     mask_iban,
     normalize_iban,
     set_archived,
+    unchecked_counts_by_account,
     update_account,
 )
 from finue.services.events import EventBus
@@ -109,6 +110,7 @@ class AccountSummary(BaseModel):
     include_in_total: bool
     has_icon: bool
     icon_url: str | None
+    unchecked_count: int
     version: int
 
 
@@ -170,8 +172,12 @@ def _full_iban(value: str | None) -> str | None:
     return None if value is None else normalize_iban(value)
 
 
-def _summary(account: Account, last_sync: datetime | None) -> AccountSummary:
-    """Baut einen Listeneintrag aus einem Konto."""
+def _summary(account: Account, last_sync: datetime | None, unchecked_count: int) -> AccountSummary:
+    """Baut einen Listeneintrag aus einem Konto.
+
+    ``unchecked_count`` ist die Anzahl ungepruefter Buchungen (F-KTO-09) und
+    wird von der Route aus einer gruppierten Abfrage je Liste geliefert.
+    """
 
     has_icon = account.icon is not None
     return AccountSummary(
@@ -189,20 +195,31 @@ def _summary(account: Account, last_sync: datetime | None) -> AccountSummary:
         include_in_total=account.include_in_total,
         has_icon=has_icon,
         icon_url=_icon_url(has_icon, account.id),
+        unchecked_count=unchecked_count,
         version=account.version,
     )
 
 
-def _detail(account: Account, last_sync: datetime | None) -> AccountDetail:
+def _detail(account: Account, last_sync: datetime | None, unchecked_count: int) -> AccountDetail:
     """Baut die Detailansicht eines Kontos (mit voller IBAN, F-KTO-04)."""
 
-    base = _summary(account, last_sync)
+    base = _summary(account, last_sync, unchecked_count)
     return AccountDetail(
         **base.model_dump(),
         opening_balance_cents=account.opening_balance_cents,
         active=account.active,
         bank_access_id=account.bank_access_id,
     )
+
+
+def _unchecked_count(session: Session, account_id: int) -> int:
+    """Zaehlt die ungeprueften Buchungen eines Kontos (F-KTO-09).
+
+    Eine einzelne gruppierte Abfrage; fuer die Listenrouten kommt die Zahl
+    dagegen aus **einer** Abfrage ueber alle Konten (kein N+1).
+    """
+
+    return unchecked_counts_by_account(session, [account_id]).get(account_id, 0)
 
 
 def _total_dto(composition: TotalComposition, accounts_by_id: dict[int, Account]) -> AccountTotal:
@@ -243,11 +260,11 @@ def _account_errors(session: Session, account_id: int) -> Iterator[None]:
         raise NotFoundError(f"Konto {account_id} wurde nicht gefunden.") from exc
     except AccountVersionConflict as exc:
         current = get_account(session, account_id)
-        raise ConflictError(current=_detail(current, None)) from exc
+        raise ConflictError(current=_detail(current, None, _unchecked_count(session, account_id))) from exc
     except AccountSyncRunning as exc:
         # Laufender Sync des Bankzugangs: 409 mit Klartext, ohne Loeschung (F-KTO-07).
         current = get_account(session, account_id)
-        raise ConflictError(str(exc), current=_detail(current, None)) from exc
+        raise ConflictError(str(exc), current=_detail(current, None, _unchecked_count(session, account_id))) from exc
     except AccountValidationError as exc:
         raise DomainError(str(exc)) from exc
 
@@ -287,7 +304,8 @@ def list_accounts_route(
     source = list_accounts(session, archived=True) if archived else active_accounts
 
     sync_times = latest_sync_times(session, [account.id for account in source])
-    summaries = [_summary(account, sync_times.get(account.id)) for account in source]
+    counts = unchecked_counts_by_account(session, [account.id for account in source])
+    summaries = [_summary(account, sync_times.get(account.id), counts.get(account.id, 0)) for account in source]
     page_items, next_cursor = _page(summaries, params.limit, params.cursor)
 
     composition = compute_total(active_accounts)
@@ -309,7 +327,7 @@ def get_account_route(
     with _account_errors(session, account_id):
         account = get_account(session, account_id)
     sync_times = latest_sync_times(session, [account.id])
-    return _detail(account, sync_times.get(account.id))
+    return _detail(account, sync_times.get(account.id), _unchecked_count(session, account.id))
 
 
 @router.post("/accounts", response_model=AccountDetail, status_code=status.HTTP_201_CREATED)
@@ -338,7 +356,7 @@ def create_account_route(
         raise DomainError(str(exc)) from exc
 
     event_bus.emit("account.changed", account=account.id)
-    return _detail(account, None)
+    return _detail(account, None, _unchecked_count(session, account.id))
 
 
 @router.patch("/accounts/{account_id}", response_model=AccountDetail)
@@ -355,7 +373,7 @@ def update_account_route(
     with _account_errors(session, account_id):
         account = update_account(session, account_id, expected_version=payload.version, changes=changes)
     event_bus.emit("account.changed", account=account.id)
-    return _detail(account, None)
+    return _detail(account, None, _unchecked_count(session, account.id))
 
 
 @router.post("/accounts/{account_id}/archive", response_model=AccountDetail)
@@ -370,7 +388,7 @@ def archive_account_route(
     with _account_errors(session, account_id):
         account = set_archived(session, account_id, archived=True, expected_version=payload.version)
     event_bus.emit("account.changed", account=account.id)
-    return _detail(account, None)
+    return _detail(account, None, _unchecked_count(session, account.id))
 
 
 @router.post("/accounts/{account_id}/restore", response_model=AccountDetail)
@@ -385,7 +403,7 @@ def restore_account_route(
     with _account_errors(session, account_id):
         account = set_archived(session, account_id, archived=False, expected_version=payload.version)
     event_bus.emit("account.changed", account=account.id)
-    return _detail(account, None)
+    return _detail(account, None, _unchecked_count(session, account.id))
 
 
 @router.delete("/accounts/{account_id}", status_code=status.HTTP_204_NO_CONTENT)

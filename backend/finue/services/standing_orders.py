@@ -50,22 +50,33 @@ from sqlalchemy.orm import Session
 
 from finue.models.account import Account
 from finue.models.standing_order import StandingOrder
+from finue.services.accounts import list_accounts
 from finue.services.fints_types import FetchedStandingOrder
 from finue.timeutil import get_tz
 
 __all__ = [
     "DEFAULT_HORIZON_DAYS",
+    "DEFAULT_OVERVIEW_MONTHS",
     "HORIZON_CHOICES",
+    "MAX_EXECUTIONS_PER_MONTH",
+    "MAX_OVERVIEW_MONTHS",
+    "MIN_OVERVIEW_MONTHS",
     "ORDERS_UNAVAILABLE_MESSAGE",
     "HorizonDays",
+    "OrdersOverview",
     "OrdersProjection",
     "OrdersState",
     "OrdersStateStatus",
+    "OverviewCurrencyTotal",
+    "OverviewExecution",
+    "OverviewMonth",
     "execution_dates",
     "get_orders_state",
+    "orders_overview",
     "project_orders",
     "replace_standing_orders",
     "resolve_horizon_days",
+    "resolve_overview_months",
 ]
 
 #: Fester Anzeigetext ohne Auftragsdaten (F-AUF-05).
@@ -85,6 +96,18 @@ HORIZON_CHOICES: Final[tuple[HorizonDays, ...]] = (30, 60, 90)
 
 #: Standard-Zeitraum der Vorschau (F-AUF-01).
 DEFAULT_HORIZON_DAYS: Final[HorizonDays] = 30
+
+#: Standardzeitraum der kontouebergreifenden Auftrags-Uebersicht in Monaten (F-AUF-06).
+DEFAULT_OVERVIEW_MONTHS: Final = 12
+
+#: Untere und obere Grenze des Uebersichtszeitraums in Monaten (F-AUF-06).
+MIN_OVERVIEW_MONTHS: Final = 1
+MAX_OVERVIEW_MONTHS: Final = 24
+
+#: Hoechstzahl der je Monat ausgelieferten Ausfuehrungszeilen (F-AUF-06,
+#: begrenzte Zeilenzahl). Die Monatssumme bleibt vollstaendig; nur die Liste
+#: wird gekuerzt und ``truncated`` gesetzt.
+MAX_EXECUTIONS_PER_MONTH: Final = 100
 
 #: Monatsintervalle des Modells in Monaten (F-AUF-02).
 _MONTH_STEPS: Final[dict[str, int]] = {
@@ -144,6 +167,68 @@ class OrdersState:
     orders: tuple[StandingOrder, ...] = ()
     message: str | None = None
     projection: OrdersProjection | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class OverviewExecution:
+    """Eine erwartete Auftragsausfuehrung in der Uebersicht (F-AUF-06).
+
+    ``amount_cents`` ist der Beitrag der Ausfuehrung zur Monatssumme: ein
+    Termin- oder Dauerauftrag ist eine ausgehende Zahlung, daher **negativ**
+    (konsistent mit F-AUF-01, ``project_orders``). Auftraege ohne Betrag
+    tragen 0 bei. ``currency`` ist die Auftragswaehrung oder, wenn sie fehlt,
+    die Kontowaehrung.
+    """
+
+    account_id: int
+    account_name: str
+    order_id: int
+    kind: str
+    counterparty: str | None
+    amount_cents: int | None
+    currency: str
+    date: date
+
+
+@dataclass(frozen=True, slots=True)
+class OverviewCurrencyTotal:
+    """Monatssumme einer Waehrung in ganzen Cent (F-AUF-06)."""
+
+    currency: str
+    sum_cents: int
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
+class OverviewMonth:
+    """Ein Kalendermonat der Auftrags-Uebersicht (F-AUF-06).
+
+    ``total_count`` und ``totals`` fassen **alle** Ausfuehrungen des Monats
+    zusammen; ``executions`` ist auf :data:`MAX_EXECUTIONS_PER_MONTH` begrenzt
+    (``truncated`` zeigt die Kuerzung an). Ausfuehrungen sind nach Datum, dann
+    Kontoname und Auftrags-ID sortiert.
+    """
+
+    month: str
+    total_count: int
+    totals: tuple[OverviewCurrencyTotal, ...]
+    executions: tuple[OverviewExecution, ...]
+    truncated: bool
+
+
+@dataclass(frozen=True, slots=True)
+class OrdersOverview:
+    """Kontouebergreifende Auftrags-Uebersicht ueber aktive FinTS-Konten (F-AUF-06).
+
+    ``start`` ist "heute" (Europe/Berlin, N-OPS-06), ``end`` der letzte Tag des
+    letzten Monats im Fenster. ``items`` traegt je Kalendermonat eine
+    :class:`OverviewMonth`; der erste Monat ist der laufende Monat.
+    """
+
+    months: int
+    start: date
+    end: date
+    items: tuple[OverviewMonth, ...]
 
 
 def replace_standing_orders(
@@ -392,6 +477,143 @@ def project_orders(
         sum_cents=total_cents,
         count=count,
         expected_balance_cents=balance_cents + total_cents,
+    )
+
+
+def resolve_overview_months(value: int | None) -> int:
+    """Prueft und liefert den Zeitraum der Auftrags-Uebersicht in Monaten (F-AUF-06).
+
+    Args:
+        value: Angeforderter Zeitraum in Monaten oder ``None`` fuer den Standard.
+
+    Returns:
+        Eine ganze Zahl zwischen :data:`MIN_OVERVIEW_MONTHS` und
+        :data:`MAX_OVERVIEW_MONTHS`.
+
+    Raises:
+        ValueError: Wenn ``value`` kein ganzer Wert im zulaessigen Bereich ist.
+    """
+
+    if value is None:
+        return DEFAULT_OVERVIEW_MONTHS
+    if isinstance(value, bool) or not (MIN_OVERVIEW_MONTHS <= value <= MAX_OVERVIEW_MONTHS):
+        raise ValueError(f"Der Zeitraum muss zwischen {MIN_OVERVIEW_MONTHS} und {MAX_OVERVIEW_MONTHS} Monaten liegen.")
+    return value
+
+
+def orders_overview(
+    session: Session,
+    *,
+    months: int | None = None,
+    today: date | None = None,
+) -> OrdersOverview:
+    """Kontouebergreifende Monatsuebersicht der aktiven Auftraege (F-AUF-06).
+
+    Betrachtet nur aktive FinTS-Konten (archivierte Konten und Datei-Konten
+    sind ausgenommen) und je Auftrag die erwarteten Ausfuehrungen von "heute"
+    bis zum letzten Tag des letzten Monats im Fenster. Die Berechnung baut auf
+    :func:`execution_dates` auf (Ausfuehrungsberechnung aus Migration 0006/
+    T-118, F-AUF-01). Es finden keine Bankzugriffe statt und es wird nichts
+    geschrieben (F-AUF-03).
+
+    Die Auftraege werden in **einer** Abfrage ueber alle betrachteten Konten
+    geladen (kein N+1, N-DB-01, N-DB-02).
+
+    Args:
+        session: SQLAlchemy-Session (nur lesend).
+        months: Zeitraum in Monaten (1..24); ``None`` nutzt den Standard 12.
+        today: Optionales Bezugsdatum; ohne Angabe das lokale Datum der
+            konfigurierten Zeitzone (N-OPS-06).
+
+    Returns:
+        :class:`OrdersOverview` mit genau ``months`` Monatseintraegen, beginnend
+        mit dem laufenden Monat.
+
+    Raises:
+        ValueError: Wenn ``months`` ausserhalb 1..24 liegt.
+    """
+
+    resolved = resolve_overview_months(months)
+    reference = today if today is not None else _local_today()
+    buckets = _month_buckets(reference, resolved)
+    window_end = buckets[-1][2]
+
+    accounts = [account for account in list_accounts(session, archived=False) if account.source == _FINTS_SOURCE]
+    accounts_by_id = {account.id: account for account in accounts}
+    orders = _overview_orders(session, list(accounts_by_id))
+
+    executions_by_month: dict[str, list[OverviewExecution]] = {key: [] for key, _, _ in buckets}
+    for order in orders:
+        account = accounts_by_id[order.account_id]
+        currency = order.currency or account.currency
+        for execution_date in execution_dates(order, reference, window_end):
+            key = f"{execution_date.year:04d}-{execution_date.month:02d}"
+            executions_by_month[key].append(
+                OverviewExecution(
+                    account_id=account.id,
+                    account_name=account.name,
+                    order_id=order.id,
+                    kind=order.kind,
+                    counterparty=order.counterparty,
+                    amount_cents=order.amount_cents,
+                    currency=currency,
+                    date=execution_date,
+                )
+            )
+
+    items = tuple(_month_summary(key, executions_by_month[key]) for key, _, _ in buckets)
+    return OrdersOverview(months=resolved, start=reference, end=window_end, items=items)
+
+
+def _overview_orders(session: Session, account_ids: Sequence[int]) -> list[StandingOrder]:
+    """Laedt die Auftraege aller betrachteten Konten in einer Abfrage (F-AUF-06)."""
+
+    if not account_ids:
+        return []
+    stmt = select(StandingOrder).where(StandingOrder.account_id.in_(account_ids))
+    return list(session.scalars(stmt))
+
+
+def _month_buckets(reference: date, months: int) -> list[tuple[str, date, date]]:
+    """Monatsschluessel und -grenzen ab dem laufenden Monat (F-AUF-06)."""
+
+    buckets: list[tuple[str, date, date]] = []
+    year, month = reference.year, reference.month
+    for _ in range(months):
+        last_day = calendar.monthrange(year, month)[1]
+        buckets.append((f"{year:04d}-{month:02d}", date(year, month, 1), date(year, month, last_day)))
+        month += 1
+        if month > 12:
+            month = 1
+            year += 1
+    return buckets
+
+
+def _month_summary(month: str, executions: Sequence[OverviewExecution]) -> OverviewMonth:
+    """Fasst die Ausfuehrungen eines Monats zusammen (F-AUF-06).
+
+    Die Monatssumme je Waehrung ist die Summe der (negativen) Auszahlungen und
+    deckt **alle** Ausfuehrungen ab; die Liste ``executions`` ist auf
+    :data:`MAX_EXECUTIONS_PER_MONTH` gekuerzt (``truncated``).
+    """
+
+    ordered = sorted(executions, key=lambda item: (item.date, item.account_name, item.order_id))
+    totals: dict[str, int] = {}
+    counts: dict[str, int] = {}
+    for execution in ordered:
+        totals[execution.currency] = totals.get(execution.currency, 0) - (execution.amount_cents or 0)
+        counts[execution.currency] = counts.get(execution.currency, 0) + 1
+
+    currency_totals = tuple(
+        OverviewCurrencyTotal(currency=currency, sum_cents=totals[currency], count=counts[currency])
+        for currency in sorted(totals)
+    )
+    return OverviewMonth(
+        month=month,
+        total_count=len(ordered),
+        totals=currency_totals,
+        executions=tuple(ordered[:MAX_EXECUTIONS_PER_MONTH]),
+        truncated=len(ordered) > MAX_EXECUTIONS_PER_MONTH,
     )
 
 
