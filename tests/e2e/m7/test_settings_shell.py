@@ -68,9 +68,7 @@ def test_einstellungen_desktop_seitenleiste_und_browser_zurueck(
     expect(page.get_by_role("region", name="Konten")).to_be_visible()
 
 
-def test_einstellungen_mobil_stapel_und_zurueck(
-    e2e_server, mobile_page: Page, demo_data: list[int]
-) -> None:
+def test_einstellungen_mobil_stapel_und_zurueck(e2e_server, mobile_page: Page, demo_data: list[int]) -> None:
     """Mobil: Bottom-Sheet -> Uebersicht -> Abschnitt -> Zurueck, Stapel (F-MOB-05/06)."""
 
     assert demo_data, "Demo-Daten fehlen (F-UI-05)."
