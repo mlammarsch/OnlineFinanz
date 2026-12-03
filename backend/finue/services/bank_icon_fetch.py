@@ -12,19 +12,26 @@ Schutzgrenzen (N-SEC-05, SSRF):
 
 - nur ``https`` und nur Port 443,
 - der Hostname wird IDNA-normalisiert (Punycode); ein ungueltiger Name wird vor
-  dem Netz abgelehnt (nie ein ``UnicodeEncodeError``),
+  dem Netz abgelehnt (nie ein ``UnicodeEncodeError``), und eine ungueltige
+  Adresse (auch fehlerhafte IPv6-Syntax) in Website, Weiterleitung oder
+  Icon-Link fuehrt zu einem kontrollierten Fehler bzw. wird uebersprungen,
 - Weiterleitungen hoechstens :data:`MAX_REDIRECTS`, ausschliesslich auf den
   gleichen Host, sonst Abbruch,
 - **ein** monotoner Gesamt-Deadline von :data:`FETCH_TIMEOUT_SECONDS` fuer den
-  gesamten Abruf (Verbindung, Kopfzeilen, Koerper und alle Weiterleitungen);
-  ein langsam troepfelnder Antwortstrom kann den einen Worker nicht binden,
-- Antwort hoechstens :data:`MAX_FETCH_BYTES`,
-- DNS wird selbst aufgeloest; **jede** aufgeloeste Adresse muss oeffentlich sein
-  (kein privates, Loopback-, Link-Local- oder reserviertes Netz) und der
-  Transport verbindet auf die gepruefte IP, nicht auf den Namen (kein zweites,
-  unabhaengiges DNS - schuetzt vor DNS-Rebinding zwischen Pruefung und Verbindung),
-- Aufloesungs- und Verbindungsfehler werden als „nicht erreichbar“ gemeldet;
-  der Client-Text enthaelt keine Host-, IP- oder Ausnahmedetails.
+  gesamten Abruf (DNS, Verbindung, TLS-Handshake, Kopfzeilen, Koerper und alle
+  Weiterleitungen); ein langsam troepfelnder Antwortstrom kann den einen Worker
+  nicht binden,
+- Antwort hoechstens :data:`MAX_FETCH_BYTES` (close-delimited wie uebrig bleibt
+  begrenzt und meldet Ueberschreitung),
+- DNS laeuft in einem **ressourcenbegrenzten** Aufloeser (:class:`_BoundedResolver`:
+  feste Thread-Zahl, begrenzte Queue) mit der verbleibenden Deadline; **jede**
+  aufgeloeste Adresse muss oeffentlich sein (kein privates, Loopback-,
+  Link-Local- oder reserviertes Netz) und der Transport verbindet auf die
+  gepruefte IP, nicht auf den Namen (kein zweites, unabhaengiges DNS - schuetzt
+  vor DNS-Rebinding zwischen Pruefung und Verbindung),
+- Aufloesungs-, Kapazitaets-, Verbindungs- und Zeitfehler werden als
+  „nicht erreichbar“ gemeldet; der Client-Text enthaelt keine Host-, IP- oder
+  Ausnahmedetails.
 
 Es kommt kein neuer HTTP-Client hinzu: der Standard-Transport liest die
 HTTP/1.1-Antwort mit der Standardbibliothek (``socket``/``ssl``) und begrenzt
@@ -39,8 +46,10 @@ Referenzierte Anforderungen: F-KTO-08 (Web-Abruf nur auf Aktion), F-KTO-10
 from __future__ import annotations
 
 import ipaddress
+import queue
 import socket
 import ssl
+import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -93,6 +102,10 @@ _USER_AGENT: Final = "finue/0.1 (Bank-Icon-Abruf, F-KTO-08)"
 _HEADER_LINE_LIMIT: Final = 8192
 _HEADER_COUNT_LIMIT: Final = 200
 _READ_CHUNK: Final = 65536
+
+#: Feste Grenzen des DNS-Aufloesers (kein unbeschraenkter Thread/Queue je Request).
+_RESOLVER_WORKERS: Final = 4
+_RESOLVER_QUEUE_SIZE: Final = 32
 
 #: Monotone Uhr; Tests koennen sie ersetzen (kein echter Zeitverbrauch).
 _monotonic: Callable[[], float] = time.monotonic
@@ -186,8 +199,9 @@ class _ReadableSocket(Protocol):
         """Empfaengt bis zu ``bufsize`` Bytes."""
 
 
-#: Aufloesung eines Hostnamens in seine IP-Adressen.
-Resolver = Callable[[str], Sequence[str]]
+#: Aufloesung eines Hostnamens in seine IP-Adressen; ``timeout`` ist die
+#: verbleibende Gesamt-Deadline (Sekunden).
+Resolver = Callable[[str, float], Sequence[str]]
 
 
 def is_public_ip(value: str) -> bool:
@@ -217,7 +231,11 @@ def is_public_ip(value: str) -> bool:
 
 
 def resolve_host(host: str) -> list[str]:
-    """Loest ``host`` in eindeutige IP-Adressen auf (Standard-Resolver)."""
+    """Loest ``host`` in eindeutige IP-Adressen auf (synchron, ohne Timeout).
+
+    Nur noch ein Hilfsmittel; der Standard-Aufloeser ist :class:`_BoundedResolver`,
+    der die Aufloesung zeit- und ressourcenbegrenzt ausfuehrt.
+    """
 
     infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
     addresses: list[str] = []
@@ -226,6 +244,71 @@ def resolve_host(host: str) -> list[str]:
         if address not in addresses:
             addresses.append(address)
     return addresses
+
+
+class _Resolution:
+    """Ergebnis einer nebenlaeufigen Namensaufloesung."""
+
+    __slots__ = ("event", "addresses", "error")
+
+    def __init__(self) -> None:
+        self.event = threading.Event()
+        self.addresses: list[str] | None = None
+        self.error: BaseException | None = None
+
+
+class _BoundedResolver:
+    """Zeit- und ressourcenbegrenzter DNS-Aufloeser (feste Threads, begrenzte Queue).
+
+    ``socket.getaddrinfo`` ist synchron und ohne Timeout. Der Aufruf darf den
+    einen App-Worker (D3) daher nicht unbegrenzt binden: eine **feste** Zahl von
+    Worker-Threads verarbeitet eine **begrenzte** Queue. Ein Aufruf wartet nur
+    bis zur verbleibenden Deadline; ist die Queue voll oder vergeht die Zeit,
+    meldet der Aufruf „nicht erreichbar“ (kein unbeschraenkter Thread und keine
+    unbeschraenkte Queue je Request).
+    """
+
+    def __init__(self, *, workers: int = _RESOLVER_WORKERS, queue_size: int = _RESOLVER_QUEUE_SIZE) -> None:
+        self._queue: queue.Queue[tuple[str, _Resolution]] = queue.Queue(maxsize=max(queue_size, 1))
+        self._workers = [
+            threading.Thread(target=self._worker, name="bank-icon-resolver", daemon=True)
+            for _ in range(max(workers, 1))
+        ]
+        for worker in self._workers:
+            worker.start()
+
+    def __call__(self, host: str, timeout: float) -> Sequence[str]:
+        """Loest ``host`` auf, hoechstens ``timeout`` Sekunden; sonst ``Unreachable``."""
+
+        if timeout <= 0.0:
+            raise Unreachable("Die Website der Bank ist nicht erreichbar.")
+        box = _Resolution()
+        try:
+            self._queue.put_nowait((host, box))
+        except queue.Full as exc:
+            raise Unreachable("Die Website der Bank ist nicht erreichbar.") from exc
+        if not box.event.wait(timeout):
+            raise Unreachable("Die Website der Bank ist nicht erreichbar.")
+        if box.error is not None:
+            raise Unreachable("Die Website der Bank ist nicht erreichbar.") from box.error
+        return box.addresses or []
+
+    def _worker(self) -> None:
+        while True:
+            host, box = self._queue.get()
+            try:
+                infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+            except Exception as exc:  # noqa: BLE001 - an den Aufrufer weiterreichen
+                box.error = exc
+            else:
+                addresses: list[str] = []
+                for info in infos:
+                    address = str(info[4][0])
+                    if address not in addresses:
+                        addresses.append(address)
+                box.addresses = addresses
+            finally:
+                box.event.set()
 
 
 def _normalize_host(host: str) -> str:
@@ -271,21 +354,24 @@ def _parse_website(website: str) -> _Target:
     """Prueft die Website der Bank: nur HTTPS und nur Port 443 (N-SEC-05).
 
     Raises:
-        WebsiteNotUsable: Schema, Host oder Port sind fuer den Abruf unzulaessig.
+        WebsiteNotUsable: Schema, Host oder Port sind fuer den Abruf unzulaessig
+            (auch bei ungueltiger IPv6-Syntax in der gespeicherten Website).
     """
 
-    parts = urlsplit(website)
-    if parts.scheme.lower() != "https":
-        raise WebsiteNotUsable("Fuer den Web-Abruf muss die Website der Bank mit https:// beginnen.")
-    if not parts.hostname:
-        raise WebsiteNotUsable("Die hinterlegte Website der Bank ist keine gueltige URL.")
     try:
+        parts = urlsplit(website)
+        scheme = parts.scheme.lower()
+        raw_host = parts.hostname
         port = parts.port
     except ValueError as exc:
-        raise WebsiteNotUsable("Die hinterlegte Website der Bank nennt einen ungueltigen Port.") from exc
+        raise WebsiteNotUsable("Die hinterlegte Website der Bank ist keine gueltige URL.") from exc
+    if scheme != "https":
+        raise WebsiteNotUsable("Fuer den Web-Abruf muss die Website der Bank mit https:// beginnen.")
+    if not raw_host:
+        raise WebsiteNotUsable("Die hinterlegte Website der Bank ist keine gueltige URL.")
     if port not in (None, 443):
         raise WebsiteNotUsable("Der Web-Abruf ist nur ueber den Standard-HTTPS-Port 443 erlaubt.")
-    host = _normalize_host(parts.hostname)
+    host = _normalize_host(raw_host)
     page_url = urlunsplit(("https", host, parts.path or "/", parts.query, ""))
     favicon_url = urlunsplit(("https", host, "/favicon.ico", "", ""))
     return _Target(host=host, page_url=page_url, favicon_url=favicon_url)
@@ -321,23 +407,28 @@ def _fetch(url: str, target: _Target, transport: Transport, resolver: Resolver, 
     while True:
         if _remaining(deadline) <= 0.0:
             raise Unreachable("Die Website der Bank ist nicht erreichbar.")
-        parts = urlsplit(current)
-        if parts.scheme.lower() != "https":
-            raise WebsiteNotUsable("Weiterleitungen muessen auf https bleiben.")
-        if not parts.hostname:
-            raise WebsiteNotUsable("Eine Weiterleitung nennt keinen Host.")
-        host = _normalize_host(parts.hostname)
-        if host != target.host:
-            raise ForeignRedirect("Die Website der Bank leitet auf einen anderen Host weiter.")
         try:
+            parts = urlsplit(current)
+            scheme = parts.scheme.lower()
+            raw_host = parts.hostname
             port = parts.port
         except ValueError as exc:
-            raise WebsiteNotUsable("Eine Weiterleitung nennt einen ungueltigen Port.") from exc
+            raise WebsiteNotUsable("Die Website der Bank nennt eine ungueltige Adresse.") from exc
+        if scheme != "https":
+            raise WebsiteNotUsable("Weiterleitungen muessen auf https bleiben.")
+        if not raw_host:
+            raise WebsiteNotUsable("Eine Weiterleitung nennt keinen Host.")
+        host = _normalize_host(raw_host)
+        if host != target.host:
+            raise ForeignRedirect("Die Website der Bank leitet auf einen anderen Host weiter.")
         if port not in (None, 443):
             raise WebsiteNotUsable("Der Web-Abruf ist nur ueber den Standard-HTTPS-Port 443 erlaubt.")
 
+        resolve_budget = _remaining(deadline)
+        if resolve_budget <= 0.0:
+            raise Unreachable("Die Website der Bank ist nicht erreichbar.")
         try:
-            addresses = resolver(host)
+            addresses = resolver(host, resolve_budget)
         except OSError as exc:
             raise Unreachable("Die Website der Bank ist nicht erreichbar.") from exc
         if not addresses:
@@ -367,7 +458,10 @@ def _fetch(url: str, target: _Target, transport: Transport, resolver: Resolver, 
             redirects += 1
             if redirects > MAX_REDIRECTS:
                 raise TooManyRedirects("Die Bank-Website leitet zu oft weiter (hoechstens 3).")
-            current = urljoin(current, location)
+            try:
+                current = urljoin(current, location)
+            except ValueError as exc:
+                raise WebsiteNotUsable("Die Bank-Website leitet auf eine ungueltige Adresse weiter.") from exc
             continue
         return response
 
@@ -398,29 +492,30 @@ def _find_icon_link(body: bytes, page_url: str, host: str) -> str | None:
     """Liefert den ersten same-host Icon-Verweis der Startseite (sonst ``None``).
 
     ``rel="icon"``/``shortcut icon`` hat Vorrang vor ``apple-touch-icon``. Ein
-    Verweis auf einen fremden Host oder ein anderes Schema wird uebersprungen
-    (dann greift der ``/favicon.ico``-Rueckfall).
+    Verweis auf einen fremden Host, ein anderes Schema oder eine ungueltige
+    Adresse (z. B. fehlerhafte IPv6-Syntax) wird uebersprungen (dann greift der
+    ``/favicon.ico``-Rueckfall).
     """
 
     parser = _IconLinkParser()
     parser.feed(body.decode("utf-8", "replace"))
     parser.close()
     for href in [*parser.icon_hrefs, *parser.apple_hrefs]:
-        candidate = urljoin(page_url, href)
-        parts = urlsplit(candidate)
-        if parts.scheme.lower() != "https":
-            continue
         try:
-            candidate_host = _normalize_host(parts.hostname or "")
-        except WebsiteNotUsable:
-            continue
-        if candidate_host != host:
-            continue
-        try:
+            candidate = urljoin(page_url, href)
+            parts = urlsplit(candidate)
+            scheme = parts.scheme.lower()
+            raw_host = parts.hostname
             port = parts.port
         except ValueError:
             continue
-        if port not in (None, 443):
+        if scheme != "https":
+            continue
+        try:
+            candidate_host = _normalize_host(raw_host or "")
+        except WebsiteNotUsable:
+            continue
+        if candidate_host != host or port not in (None, 443):
             continue
         return urlunsplit(("https", host, parts.path or "/", parts.query, ""))
     return None
@@ -596,7 +691,8 @@ def _read_body(reader: _DeadlineReader, status: int, headers: Mapping[str, str],
         if length > max_bytes:
             return b"", True
         return reader.read_exact(length), False
-    return reader.read_until_close(max_bytes + 1), False
+    data = reader.read_until_close(max_bytes + 1)
+    return data[:max_bytes], len(data) > max_bytes
 
 
 def _read_http_message(sock: _ReadableSocket, max_bytes: int, deadline: float) -> FetchResponse:
@@ -624,6 +720,8 @@ def _read_http_message(sock: _ReadableSocket, max_bytes: int, deadline: float) -
         if not separator:
             continue
         headers[name.decode("latin-1").strip().lower()] = value.decode("latin-1").strip()
+    else:
+        raise _ProtocolError("Zu viele Kopfzeilen.")
 
     body, too_large = _read_body(reader, status, headers, max_bytes)
     return FetchResponse(status=status, headers=headers, body=body[:max_bytes], too_large=too_large)
@@ -648,6 +746,8 @@ class StdlibHttpsTransport:
             raise Unreachable("Die Website der Bank ist nicht erreichbar.")
         try:
             with socket.create_connection((request.ip, request.port), timeout=remaining) as raw:
+                # Auch der TLS-Handshake nutzt nur die verbleibende Restzeit.
+                raw.settimeout(_remaining(request.deadline))
                 with self._context.wrap_socket(raw, server_hostname=request.host) as tls:
                     tls.settimeout(_remaining(request.deadline))
                     tls.sendall(_build_request(request))
@@ -656,7 +756,7 @@ class StdlibHttpsTransport:
             raise Unreachable("Die Website der Bank ist nicht erreichbar.") from exc
 
 
-_default_resolver: Resolver = resolve_host
+_default_resolver: Resolver = _BoundedResolver()
 _default_transport: Transport = StdlibHttpsTransport()
 
 

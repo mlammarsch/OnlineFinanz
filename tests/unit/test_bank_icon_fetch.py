@@ -11,6 +11,7 @@ findet kein echter Abruf statt. Die Bilder werden im Test erzeugt (D8).
 from __future__ import annotations
 
 import socket
+import threading
 import time
 from io import BytesIO
 
@@ -18,6 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from finue.models.bank import Bank
 from finue.services import bank_icon_fetch
 from finue.services.bank_icon_fetch import (
     FetchRequest,
@@ -57,10 +59,19 @@ def _block_network(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket, "create_connection", _blocked)
 
 
-def _public_resolver(host: str) -> tuple[str, ...]:
+def _public_resolver(host: str, timeout: float) -> tuple[str, ...]:
     """Aufloesung eines oeffentlichen Hosts (Testdouble)."""
 
     return (PUBLIC_IP,)
+
+
+def _resolver_of(*addresses: str):  # type: ignore[no-untyped-def]
+    """Resolver-Testdouble, das feste Adressen liefert."""
+
+    def resolver(host: str, timeout: float) -> tuple[str, ...]:
+        return addresses
+
+    return resolver
 
 
 class FakeTransport:
@@ -261,7 +272,7 @@ def test_private_adresse_wird_blockiert(client: TestClient) -> None:
     transport = FakeTransport({"/": _html(b"<html></html>")})
 
     with pytest.raises(bank_icon_fetch.UnsafeAddress):
-        _run(client, bank_id, version=1, transport=transport, resolver=lambda host: ("127.0.0.1",))
+        _run(client, bank_id, version=1, transport=transport, resolver=lambda host, timeout: ("127.0.0.1",))
 
     assert transport.requests == []
 
@@ -467,7 +478,7 @@ def test_dns_aufloesung_fehler_wird_nicht_erreichbar(client: TestClient) -> None
     bank_id = _create_bank(client, website="https://bank.example")
     transport = FakeTransport({})
 
-    def resolver(host: str) -> tuple[str, ...]:
+    def resolver(host: str, timeout: float) -> tuple[str, ...]:
         raise socket.gaierror(11001, "getaddrinfo failed")
 
     with pytest.raises(bank_icon_fetch.Unreachable):
@@ -481,7 +492,7 @@ def test_route_dns_fehler_liefert_422_nicht_500(client: TestClient, monkeypatch:
 
     bank_id = _create_bank(client, website="https://bank.example")
 
-    def resolver(host: str) -> tuple[str, ...]:
+    def resolver(host: str, timeout: float) -> tuple[str, ...]:
         raise socket.gaierror(11001, "getaddrinfo failed")
 
     monkeypatch.setattr(bank_icon_fetch, "_default_resolver", resolver)
@@ -505,7 +516,7 @@ def test_idn_host_wird_idna_normalisiert(client: TestClient) -> None:
     bank_id = _create_bank(client, website="https://münchen.example")
     seen: list[str] = []
 
-    def resolver(host: str) -> tuple[str, ...]:
+    def resolver(host: str, timeout: float) -> tuple[str, ...]:
         seen.append(host)
         return (PUBLIC_IP,)
 
@@ -545,13 +556,16 @@ def test_gemischte_dns_antwort_wird_komplett_abgelehnt(client: TestClient) -> No
     transport = FakeTransport({"/": _html(b"<html></html>")})
 
     with pytest.raises(bank_icon_fetch.UnsafeAddress):
-        _run(client, bank_id, version=1, transport=transport, resolver=lambda host: (PUBLIC_IP, "10.0.0.1"))
+        _run(client, bank_id, version=1, transport=transport, resolver=lambda host, timeout: (PUBLIC_IP, "10.0.0.1"))
 
     assert transport.requests == []
 
 
 class _FakeRawSocket:
     """Minimales Kontextobjekt fuer ``socket.create_connection``."""
+
+    def settimeout(self, value: float | None) -> None:
+        return None
 
     def __enter__(self) -> _FakeRawSocket:
         return self
@@ -705,3 +719,150 @@ def test_erfolgreiche_same_host_weiterleitung(client: TestClient) -> None:
 
     assert result.has_icon is True
     assert [request.path for request in transport.requests] == ["/", "/home", "/logo.png"]
+
+
+# -------------------------------------------------- Ungueltige Adressen (kein 500)
+
+
+class _OneShotSocket:
+    """Socket-Ersatz, der eine feste Antwort liefert und dann schliesst."""
+
+    def __init__(self, payload: bytes) -> None:
+        self._payload = payload
+        self._position = 0
+
+    def settimeout(self, value: float | None) -> None:
+        return None
+
+    def recv(self, bufsize: int) -> bytes:
+        chunk = self._payload[self._position : self._position + bufsize]
+        self._position += len(chunk)
+        return chunk
+
+
+def test_ungueltige_ipv6_website_wird_als_domainfehler_abgelehnt() -> None:
+    """F-KTO-10: eine ungueltige IPv6-Syntax in der Website ist ein Domainfehler."""
+
+    with pytest.raises(bank_icon_fetch.WebsiteNotUsable):
+        bank_icon_fetch._parse_website("https://[::1")
+
+
+def test_route_ungueltige_ipv6_website_liefert_422(client: TestClient) -> None:
+    """F-KTO-10/F-CON-02: eine gespeicherte ungueltige IPv6-Website liefert 422, kein 500."""
+
+    bank_id = _create_bank(client)
+    with _session(client) as session:
+        bank = session.get(Bank, bank_id)
+        assert bank is not None
+        bank.website = "https://[::1"
+        session.commit()
+        current_version = bank.version
+
+    response = client.post(f"/api/banks/{bank_id}/icon/fetch", params={"version": current_version})
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "domain_error"
+
+
+def test_weiterleitung_mit_ungueltiger_ipv6_wird_abgelehnt(client: TestClient) -> None:
+    """F-KTO-08: eine Weiterleitung mit ungueltiger IPv6-Syntax ist ein Domainfehler."""
+
+    bank_id = _create_bank(client, website="https://bank.example")
+    transport = FakeTransport(
+        {"/": FetchResponse(status=302, headers={"location": "https://[::1"}, body=b"")},
+    )
+
+    with pytest.raises(bank_icon_fetch.WebsiteNotUsable):
+        _run(client, bank_id, version=1, transport=transport)
+
+
+def test_ungueltiger_ipv6_icon_link_wird_uebersprungen(client: TestClient) -> None:
+    """F-KTO-08: ein Icon-Link mit ungueltiger Adresse wird uebersprungen (Rueckfall)."""
+
+    bank_id = _create_bank(client, website="https://bank.example")
+    transport = FakeTransport(
+        {
+            "/": _html(b'<link rel="icon" href="https://[::1/icon.png">'),
+            "/favicon.ico": FetchResponse(status=200, headers={}, body=PNG),
+        },
+    )
+
+    result = _run(client, bank_id, version=1, transport=transport)
+
+    assert result.has_icon is True
+    assert [request.path for request in transport.requests] == ["/", "/favicon.ico"]
+
+
+# ------------------------------------------------------- Antwortgrenzen (Transport)
+
+
+def test_close_delimited_antwort_zu_gross_wird_gemeldet() -> None:
+    """F-KTO-08: eine close-delimited Antwort ueber 512 KB meldet Ueberschreitung."""
+
+    payload = b"HTTP/1.1 200 OK\r\n\r\n" + b"x" * 11
+    response = bank_icon_fetch._read_http_message(
+        _OneShotSocket(payload),
+        max_bytes=10,
+        deadline=time.monotonic() + 100.0,
+    )
+
+    assert response.too_large is True
+    assert response.body == b"x" * 10
+
+
+def test_zu_viele_kopfzeilen_sind_ein_protokollfehler() -> None:
+    """F-KTO-08: mehr als die Kopfzeilengrenze ist ein Protokollfehler, kein Body."""
+
+    lines = b"".join(b"X-%d: y\r\n" % index for index in range(bank_icon_fetch._HEADER_COUNT_LIMIT + 1))
+    payload = b"HTTP/1.1 200 OK\r\n" + lines
+
+    with pytest.raises(bank_icon_fetch._ProtocolError):
+        bank_icon_fetch._read_http_message(
+            _OneShotSocket(payload),
+            max_bytes=1024,
+            deadline=time.monotonic() + 100.0,
+        )
+
+
+# --------------------------------------------------- Ressourcenbegrenzter DNS-Resolver
+
+
+def test_bounded_resolver_deadline_wird_nicht_erreichbar(monkeypatch: pytest.MonkeyPatch) -> None:
+    """N-SEC-05: eine haengende DNS-Aufloesung endet an der Deadline (nicht erreichbar)."""
+
+    release = threading.Event()
+
+    def _slow(host: str, port: int, **kwargs: object) -> list[object]:
+        release.wait(5.0)
+        return []
+
+    monkeypatch.setattr(socket, "getaddrinfo", _slow)
+    resolver = bank_icon_fetch._BoundedResolver(workers=1, queue_size=1)
+    try:
+        with pytest.raises(bank_icon_fetch.Unreachable):
+            resolver("bank.example", 0.05)
+    finally:
+        release.set()
+
+
+def test_bounded_resolver_ist_ressourcenbegrenzt(monkeypatch: pytest.MonkeyPatch) -> None:
+    """N-SEC-05: der DNS-Resolver erzeugt nicht je Aufruf Threads (feste Poolgroesse)."""
+
+    release = threading.Event()
+
+    def _slow(host: str, port: int, **kwargs: object) -> list[object]:
+        release.wait(5.0)
+        return []
+
+    monkeypatch.setattr(socket, "getaddrinfo", _slow)
+    before = threading.active_count()
+    resolver = bank_icon_fetch._BoundedResolver(workers=2, queue_size=2)
+    try:
+        for _ in range(6):
+            with pytest.raises(bank_icon_fetch.Unreachable):
+                resolver("bank.example", 0.02)
+        after = threading.active_count()
+    finally:
+        release.set()
+
+    assert after - before <= 2

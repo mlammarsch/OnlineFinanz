@@ -343,10 +343,14 @@ beim Anzeigen. Die Fachlogik liegt in
   Antwortstrom kann den einen Worker nicht binden,
 - Weiterleitungen hoechstens **3**, ausschliesslich auf den gleichen Host (sonst
   Abbruch), Antwort hoechstens **512 KB**,
-- DNS wird selbst aufgeloest; **jede** aufgeloeste Adresse muss oeffentlich sein
-  (kein privates, Loopback-, Link-Local- oder reserviertes Netz), und der
-  Transport verbindet auf die gepruefte IP (schuetzt vor DNS-Rebinding
-  und bindet SNI/Host-Header an denselben Namen),
+- DNS wird selbst aufgeloest, ressourcenbegrenzt (feste Thread-Zahl, begrenzte
+  Queue) und mit der verbleibenden Deadline; **jede** aufgeloeste Adresse muss
+  oeffentlich sein (kein privates, Loopback-, Link-Local- oder reserviertes
+  Netz), und der Transport verbindet auf die gepruefte IP (schuetzt vor
+  DNS-Rebinding und bindet SNI/Host-Header an denselben Namen),
+- eine ungueltige Adresse (auch fehlerhafte IPv6-Syntax) in Website,
+  Weiterleitung oder Icon-Link fuehrt zu einem kontrollierten Fehler bzw. wird
+  uebersprungen (nie ein 500),
 - die geladenen Bytes laufen durch die Icon-Pipeline (F-KTO-11); Favicons
   duerfen zusaetzlich **ICO** sein, SVG bleibt abgelehnt, gespeichert wird
   **128 x 128 PNG**,
