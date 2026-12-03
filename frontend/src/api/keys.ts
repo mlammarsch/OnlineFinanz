@@ -99,4 +99,55 @@ export const queryKeys = {
     root: ['bank-accesses'] as const,
     list: (params?: PageParams) => ['bank-accesses', 'list', params ?? {}] as const,
   },
+
+  /** Fehler-Mapping "Einstellungen -> Bankfehler" (F-SYN-09, T-176). */
+  bankErrors: {
+    /** Wurzel fuer die Invalidierung aller Bankfehler-Abfragen (F-SYN-09). */
+    root: ['bank-errors'] as const,
+    list: (params?: PageParams) => ['bank-errors', 'list', params ?? {}] as const,
+    detail: (bankErrorId: number) => ['bank-errors', 'detail', bankErrorId] as const,
+  },
+
+  /** Statusseite: letzte Laeufe, offene Fehler, Sitzungen (F-UI-08, T-177). */
+  status: {
+    /** Wurzel fuer die Invalidierung der Statusabfrage (F-UI-08). */
+    root: ['status'] as const,
+    current: () => ['status', 'current'] as const,
+  },
+
+  /** Aktive Sitzungen in den Einstellungen (F-CON-06, T-177). */
+  sessions: {
+    /** Wurzel fuer die Invalidierung der Sitzungsliste (F-CON-06). */
+    root: ['sessions'] as const,
+    list: () => ['sessions', 'list'] as const,
+  },
+
+  /** Bank-Stammdaten "Einstellungen -> Banken" (F-KTO-08, T-175). */
+  banks: {
+    /** Wurzel fuer die Invalidierung aller Bank-Abfragen (F-KTO-08). */
+    root: ['banks'] as const,
+    list: (params?: PageParams) => ['banks', 'list', params ?? {}] as const,
+    detail: (bankId: number) => ['banks', 'detail', bankId] as const,
+  },
+
+  /** Verdachtsdubletten eines Kontos (F-DUP-03, T-180). */
+  duplicates: {
+    /** Wurzel fuer die Invalidierung aller Dublettenabfragen (F-DUP-03). */
+    root: ['duplicates'] as const,
+    account: (accountId: number) => ['duplicates', 'account', accountId] as const,
+  },
+
+  /** Kontouebergreifende Auftrags-Uebersicht (F-AUF-06, T-179). */
+  ordersOverview: {
+    /** Wurzel fuer die Invalidierung der Auftrags-Uebersicht (F-AUF-06). */
+    root: ['orders-overview'] as const,
+    list: (months?: number) => ['orders-overview', 'list', months ?? 12] as const,
+  },
+
+  /** Archivierte Konten "Archiv" (F-KTO-06/07, T-171). */
+  archivedAccounts: {
+    /** Wurzel fuer die Invalidierung der Archivansicht (F-KTO-07). */
+    root: ['archived-accounts'] as const,
+    list: (params?: PageParams) => ['archived-accounts', 'list', params ?? {}] as const,
+  },
 } as const

@@ -44,6 +44,8 @@ export const SSE_EVENT_TYPES: readonly SseEventType[] = [
   'account.deleted',
   'duplicate.changed',
   'import.finished',
+  'bank_error.changed',
+  'status.changed',
   'sync.status',
   'sync.tan_required',
   'sync.tan_answered',
@@ -146,6 +148,21 @@ export function eventToQueryKeys(
         queryKeys.standingOrders.root,
         queryKeys.reconciliation.root,
       ]
+
+    case 'bank_error.changed': {
+      // Das Fehler-Mapping (Einstellungen -> Bankfehler) hat sich geaendert
+      // (F-SYN-09). Die Liste laedt neu; die ID nimmt die Detailabfrage mit.
+      const keys: QueryKey[] = [queryKeys.bankErrors.root]
+      if (isId(payload.bank_error)) {
+        keys.push(queryKeys.bankErrors.detail(payload.bank_error))
+      }
+      return keys
+    }
+
+    case 'status.changed':
+      // Ein quittierter oder neuer Sync-Fehler aendert Statusseite und
+      // Kopfzeilenhinweis in allen Sitzungen (F-UI-08, F-CON-06).
+      return [queryKeys.status.root]
 
     case 'sync.status':
     case 'sync.tan_required':

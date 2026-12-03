@@ -88,6 +88,29 @@ describe('eventToQueryKeys je Ereignisart (F-UI-07, F-CON-04)', () => {
     ])
   })
 
+  it('bank_error.changed invalidiert die Bankfehler-Liste und die Detailabfrage (F-SYN-09)', () => {
+    expect(eventToQueryKeys('bank_error.changed', { bank_error: 6 })).toEqual([
+      queryKeys.bankErrors.root,
+      queryKeys.bankErrors.detail(6),
+    ])
+  })
+
+  it('bank_error.changed ohne ID liefert nur die Ressourcenwurzel', () => {
+    expect(eventToQueryKeys('bank_error.changed')).toEqual([queryKeys.bankErrors.root])
+  })
+
+  it('status.changed invalidiert die Statusabfrage fuer den Kopfzeilenhinweis (F-UI-08)', () => {
+    expect(eventToQueryKeys('status.changed', {})).toEqual([queryKeys.status.root])
+  })
+
+  it('transaction.changed aktualisiert das Badge ungepruefter Buchungen (F-KTO-09)', () => {
+    // Das Kennzeichen "geprueft" aendert `unchecked_count` je Konto und Gruppe;
+    // die Konten- und Gruppenlisten muessen daher nachladen (F-KTO-09).
+    const result = eventToQueryKeys('transaction.changed', { account: 3 })
+    expect(result).toContainEqual(queryKeys.accounts.root)
+    expect(result).toContainEqual(queryKeys.groups.root)
+  })
+
   it.each(['sync.status', 'sync.tan_required', 'sync.tan_answered'] as const)(
     '%s invalidiert nur (TAN-Dialog folgt M6)',
     (type) => {

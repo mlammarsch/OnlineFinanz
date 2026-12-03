@@ -8,7 +8,20 @@ import DetailPane from '../routes/DetailPane'
 import SetupPlaceholder from '../routes/SetupPlaceholder'
 import TransactionsPane from '../routes/TransactionsPane'
 import { cn } from '../components/ui/focusRing'
+import { AccountSettings } from '../features/accounts/AccountSettings'
+import { ArchiveView } from '../features/accounts/ArchiveView'
+import { DuplicatesView } from '../features/duplicates/DuplicatesView'
+import { OrdersOverview } from '../features/orders/OrdersOverview'
 import { SelectionProvider } from '../features/selection/SelectionProvider'
+import { BankErrorsSettings } from '../features/settings/BankErrorsSettings'
+import { BanksSettings } from '../features/settings/BanksSettings'
+import { GroupsSettings } from '../features/settings/GroupsSettings'
+import { SettingsShell } from '../features/settings/SettingsShell'
+import { SessionsSettings } from '../features/settings/SessionsSettings'
+import { StatusSettings } from '../features/settings/StatusSettings'
+import { FintsWizard } from '../features/setup/FintsWizard'
+import { OfflineWizard } from '../features/setup/OfflineWizard'
+import { StatusHint } from '../features/status/StatusHint'
 import { ThemeSwitcher } from './providers'
 import { StackNavigator } from './StackNavigator'
 
@@ -149,6 +162,7 @@ function Shell() {
               <PanelRight aria-hidden="true" className="size-5" />
             )}
           </button>
+          <StatusHint />
           <ThemeSwitcher />
         </div>
       </header>
@@ -181,15 +195,25 @@ export function AppRoutes() {
       <Route path="/konten/:accountId/auftrag/:orderId" element={<Shell />} />
       <Route path="/gruppen/:groupId" element={<Shell />} />
       <Route path="/gruppen/:groupId/buchung/:transactionId" element={<Shell />} />
+
+      {/* Einstellungsbereich mit Unternavigation (T-167): Desktop Seitenleiste,
+          unter 768 px Stapel (SettingsShell). Die Abschnitte sind Einschubdateien. */}
+      <Route path="/einstellungen" element={<SettingsShell />}>
+        <Route path="banken" element={<BanksSettings />} />
+        <Route path="bankfehler" element={<BankErrorsSettings />} />
+        <Route path="gruppen" element={<GroupsSettings />} />
+        <Route path="sitzungen" element={<SessionsSettings />} />
+        <Route path="status" element={<StatusSettings />} />
+      </Route>
+      {/* Seiten ausserhalb der dreispaltigen Huelle (Einschubdateien, T-167). */}
+      <Route path="/konten/:accountId/einstellungen" element={<AccountSettings />} />
+      <Route path="/konten/:accountId/dubletten" element={<DuplicatesView />} />
+      <Route path="/auftraege" element={<OrdersOverview />} />
+      <Route path="/archiv" element={<ArchiveView />} />
+
       <Route path="/design" element={<DesignPage />} />
-      <Route
-        path="/einrichten/fints"
-        element={<SetupPlaceholder title="Bankkonto per FinTS verbinden" />}
-      />
-      <Route
-        path="/einrichten/offline"
-        element={<SetupPlaceholder title="Offline-Konto anlegen und Datei importieren" />}
-      />
+      <Route path="/einrichten/fints" element={<FintsWizard />} />
+      <Route path="/einrichten/offline" element={<OfflineWizard />} />
       <Route path="/wiederherstellen" element={<SetupPlaceholder title="Backup wiederherstellen" />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

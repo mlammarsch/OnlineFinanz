@@ -1,13 +1,16 @@
 import * as CollapsiblePrimitive from '@radix-ui/react-collapsible'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight, MoreVertical } from 'lucide-react'
 import { useCallback, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 
 import type { AccountSummary, GroupMember, GroupView } from '../../api/types'
+import { AdaptiveMenu } from '../../components/ui/AdaptiveMenu'
 import { Amount } from '../../components/ui/Amount'
 import { IconButton } from '../../components/ui/IconButton'
 import { cn, focusRing } from '../../components/ui/focusRing'
 import { AccountCard } from './AccountCard'
+import { toAdaptiveMenuItems } from './accountsMenuEntries'
+import { useGroupMenuEntries } from './groupMenuEntries'
 
 /**
  * Kontengruppe der Kontenliste (F-KTO-03, F-UI-01).
@@ -84,6 +87,33 @@ function StackedAvatars({ members }: { members: GroupMember[] }) {
   )
 }
 
+/**
+ * Gruppenmenue "..." am Gruppenkopf (T-167).
+ *
+ * Die Eintraege kommen aus `groupMenuEntries.ts`; der Ausloeser erscheint nur,
+ * wenn die Registry Eintraege hat (keine tote Schaltflaeche). In T-167 ist die
+ * Liste noch leer, deshalb ist der Ausloeser unsichtbar; T-169 fuellt ihn.
+ * Immer sichtbar, keine Funktion nur per Mouseover (F-MOB-09).
+ */
+function GroupMenu({ groupId, name }: { groupId: number; name: string }) {
+  const navigate = useNavigate()
+  const entries = useGroupMenuEntries(groupId)
+  if (entries.length === 0) {
+    return null
+  }
+  return (
+    <AdaptiveMenu
+      label={`Aktionen fuer ${name}`}
+      trigger={
+        <IconButton label={`Aktionen fuer ${name}`} data-testid="group-menu">
+          <MoreVertical aria-hidden="true" className="size-5" />
+        </IconButton>
+      }
+      items={toAdaptiveMenuItems(entries, navigate)}
+    />
+  )
+}
+
 export function GroupCard({ group, accounts, active = false }: GroupCardProps) {
   const [open, setOpen] = useState(() => readExpanded(group.id))
 
@@ -121,15 +151,18 @@ export function GroupCard({ group, accounts, active = false }: GroupCardProps) {
             </span>
             <Amount cents={group.amount_cents} currency={group.currency} size="normal" className="shrink-0" />
           </Link>
-          <CollapsiblePrimitive.Trigger asChild>
-            <IconButton label={`Gruppe ${group.name} auf- oder zuklappen`} aria-expanded={open}>
-              {open ? (
-                <ChevronDown aria-hidden="true" className="size-5" />
-              ) : (
-                <ChevronRight aria-hidden="true" className="size-5" />
-              )}
-            </IconButton>
-          </CollapsiblePrimitive.Trigger>
+          <div className="flex items-center gap-2">
+            <CollapsiblePrimitive.Trigger asChild>
+              <IconButton label={`Gruppe ${group.name} auf- oder zuklappen`} aria-expanded={open}>
+                {open ? (
+                  <ChevronDown aria-hidden="true" className="size-5" />
+                ) : (
+                  <ChevronRight aria-hidden="true" className="size-5" />
+                )}
+              </IconButton>
+            </CollapsiblePrimitive.Trigger>
+            <GroupMenu groupId={group.id} name={group.name} />
+          </div>
         </div>
         <CollapsiblePrimitive.Content
           className={cn(

@@ -1,13 +1,16 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Info } from 'lucide-react'
+import { Info, MoreVertical } from 'lucide-react'
+import { useNavigate } from 'react-router'
 
 import type { AccountTotal, TotalEntry } from '../../api/types'
+import { AdaptiveMenu } from '../../components/ui/AdaptiveMenu'
 import { Amount } from '../../components/ui/Amount'
 import { BottomSheet } from '../../components/ui/BottomSheet'
 import { IconButton } from '../../components/ui/IconButton'
 import { useIsTouch } from '../../components/ui/hooks/useIsTouch'
 import { formatAmount } from '../../lib/format'
 import { SyncButton } from '../sync/SyncButton'
+import { toAdaptiveMenuItems, useAccountsMenuEntries } from './accountsMenuEntries'
 
 /**
  * Kopf der Kontenliste (F-KTO-02, F-UI-01, F-DES-02).
@@ -121,12 +124,42 @@ function TotalInfo({ total }: { total: AccountTotal }) {
   )
 }
 
+/**
+ * Menue im Kontenkopf (F-UI-01, T-167).
+ *
+ * Die Eintraege kommen aus der Registry (`accountsMenuEntries.ts`); der erste
+ * ist "Einstellungen". Der Ausloeser erscheint nur, wenn die Registry Eintraege
+ * hat (keine tote Schaltflaeche). Desktop als Dropdown, Touch als Bottom-Sheet
+ * ({@link AdaptiveMenu}, F-MOB-06).
+ */
+function AccountsMenu() {
+  const navigate = useNavigate()
+  const entries = useAccountsMenuEntries()
+  if (entries.length === 0) {
+    return null
+  }
+  return (
+    <AdaptiveMenu
+      label="Konten-Aktionen"
+      trigger={
+        <IconButton label="Weitere Aktionen" data-testid="accounts-menu">
+          <MoreVertical aria-hidden="true" className="size-5" />
+        </IconButton>
+      }
+      items={toAdaptiveMenuItems(entries, navigate)}
+    />
+  )
+}
+
 export function AccountsHeader({ total }: AccountsHeaderProps) {
   return (
     <header className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-balance font-semibold">Konten</h1>
-        <SyncButton />
+        <div className="flex items-center gap-2">
+          <SyncButton />
+          <AccountsMenu />
+        </div>
       </div>
       <div className="flex items-center gap-1">
         <Amount cents={total.amount_cents} currency={total.currency} size="total" />

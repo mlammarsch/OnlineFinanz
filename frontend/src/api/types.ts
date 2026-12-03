@@ -815,6 +815,8 @@ export type SseEventType =
   | 'account.deleted'
   | 'duplicate.changed'
   | 'import.finished'
+  | 'bank_error.changed'
+  | 'status.changed'
   | 'sync.status'
   | 'sync.tan_required'
   | 'sync.tan_answered'
