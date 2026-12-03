@@ -332,21 +332,28 @@ speichert es ueber dieselbe Pipeline wie der Upload. Es gibt **keinen** Abruf
 beim Anzeigen. Die Fachlogik liegt in
 `backend/finue/services/bank_icon_fetch.py`. Regeln (SSRF-gehaertet):
 
-- nur **https** und nur Port 443; Website-Host aus `website` (F-KTO-10),
+- nur **https** und nur Port 443; Website-Host aus `website` (F-KTO-10); der
+  Hostname wird **IDNA-normalisiert** (Punycode), ein ungueltiger Name wird vor
+  dem Netz abgelehnt,
 - Reihenfolge: zuerst `<link rel="icon">`/`apple-touch-icon` der Startseite
   **auf demselben Host**, sonst `/favicon.ico`; ein Icon-Link auf einen fremden
   Host wird uebersprungen,
+- eine **Gesamt-Deadline von 10 s** fuer den ganzen Abruf (Verbindung,
+  Kopfzeilen, Koerper und alle Weiterleitungen); ein langsam troepfelnder
+  Antwortstrom kann den einen Worker nicht binden,
 - Weiterleitungen hoechstens **3**, ausschliesslich auf den gleichen Host (sonst
-  Abbruch), Timeout **10 s** je Verbindung, Antwort hoechstens **512 KB**,
+  Abbruch), Antwort hoechstens **512 KB**,
 - DNS wird selbst aufgeloest; **jede** aufgeloeste Adresse muss oeffentlich sein
   (kein privates, Loopback-, Link-Local- oder reserviertes Netz), und der
-  Transport verbindet auf die gepruefte IP (schuetzt vor DNS-Rebinding),
+  Transport verbindet auf die gepruefte IP (schuetzt vor DNS-Rebinding
+  und bindet SNI/Host-Header an denselben Namen),
 - die geladenen Bytes laufen durch die Icon-Pipeline (F-KTO-11); Favicons
   duerfen zusaetzlich **ICO** sein, SVG bleibt abgelehnt, gespeichert wird
   **128 x 128 PNG**,
 - Fehler im Klartext (`domain_error`): keine Website hinterlegt, Website nicht
-  erreichbar, kein Bild gefunden, Format abgelehnt; eine zu grosse Antwort
-  liefert 413 `payload_too_large`.
+  erreichbar (auch bei DNS-Fehlern), kein Bild gefunden, Format abgelehnt; eine
+  zu grosse Antwort liefert 413 `payload_too_large`. Der Client-Text enthaelt
+  keine Host-, IP- oder Ausnahmedetails.
 
 Die Route prueft `version` (F-CON-02, 409 mit `current`) und meldet wie der
 Upload das Ereignis `bank.changed` (F-CON-04). Es kommt kein neuer HTTP-Client

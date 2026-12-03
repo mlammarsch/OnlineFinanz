@@ -11,18 +11,25 @@ Favicons nimmt der Abruf zusaetzlich ICO an (``allow_ico=True``).
 Schutzgrenzen (N-SEC-05, SSRF):
 
 - nur ``https`` und nur Port 443,
+- der Hostname wird IDNA-normalisiert (Punycode); ein ungueltiger Name wird vor
+  dem Netz abgelehnt (nie ein ``UnicodeEncodeError``),
 - Weiterleitungen hoechstens :data:`MAX_REDIRECTS`, ausschliesslich auf den
   gleichen Host, sonst Abbruch,
-- Timeout :data:`FETCH_TIMEOUT_SECONDS` je Verbindung,
+- **ein** monotoner Gesamt-Deadline von :data:`FETCH_TIMEOUT_SECONDS` fuer den
+  gesamten Abruf (Verbindung, Kopfzeilen, Koerper und alle Weiterleitungen);
+  ein langsam troepfelnder Antwortstrom kann den einen Worker nicht binden,
 - Antwort hoechstens :data:`MAX_FETCH_BYTES`,
 - DNS wird selbst aufgeloest; **jede** aufgeloeste Adresse muss oeffentlich sein
   (kein privates, Loopback-, Link-Local- oder reserviertes Netz) und der
   Transport verbindet auf die gepruefte IP, nicht auf den Namen (kein zweites,
-  unabhaengiges DNS - schuetzt vor DNS-Rebinding zwischen Pruefung und Verbindung).
+  unabhaengiges DNS - schuetzt vor DNS-Rebinding zwischen Pruefung und Verbindung),
+- Aufloesungs- und Verbindungsfehler werden als „nicht erreichbar“ gemeldet;
+  der Client-Text enthaelt keine Host-, IP- oder Ausnahmedetails.
 
-Es kommt kein neuer HTTP-Client hinzu: der Standard-Transport nutzt die
-Standardbibliothek (``socket``/``ssl``/``http.client``). Der Transport und die
-DNS-Aufloesung sind injizierbar, damit Tests ohne Netzwerk laufen.
+Es kommt kein neuer HTTP-Client hinzu: der Standard-Transport liest die
+HTTP/1.1-Antwort mit der Standardbibliothek (``socket``/``ssl``) und begrenzt
+jeden Empfang auf die verbleibende Deadline. Transport und DNS-Aufloesung sind
+injizierbar, damit Tests ohne Netzwerk laufen.
 
 Referenzierte Anforderungen: F-KTO-08 (Web-Abruf nur auf Aktion), F-KTO-10
 (Website in den Stammdaten), F-KTO-11 (Bildpipeline), F-CON-02
@@ -31,10 +38,10 @@ Referenzierte Anforderungen: F-KTO-08 (Web-Abruf nur auf Aktion), F-KTO-10
 
 from __future__ import annotations
 
-import http.client
 import ipaddress
 import socket
 import ssl
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -71,7 +78,7 @@ __all__ = [
 #: Hoechstzahl erlaubter Weiterleitungen (F-KTO-08: hoechstens 3).
 MAX_REDIRECTS: Final = 3
 
-#: Timeout je ausgehender Verbindung in Sekunden (F-KTO-08: 10 s).
+#: Gesamt-Deadline des Abrufs in Sekunden (F-KTO-08: 10 s).
 FETCH_TIMEOUT_SECONDS: Final = 10.0
 
 #: Hoechstgroesse einer Antwort in Bytes (F-KTO-08: 512 KB).
@@ -81,6 +88,14 @@ MAX_FETCH_BYTES: Final = 512 * 1024
 _REDIRECT_STATUSES: Final = frozenset({301, 302, 303, 307, 308})
 
 _USER_AGENT: Final = "finue/0.1 (Bank-Icon-Abruf, F-KTO-08)"
+
+# Grenzen beim Lesen der Antwort (Schutz vor unbegrenzten Kopfzeilen).
+_HEADER_LINE_LIMIT: Final = 8192
+_HEADER_COUNT_LIMIT: Final = 200
+_READ_CHUNK: Final = 65536
+
+#: Monotone Uhr; Tests koennen sie ersetzen (kein echter Zeitverbrauch).
+_monotonic: Callable[[], float] = time.monotonic
 
 
 class BankIconFetchError(RuntimeError):
@@ -112,16 +127,28 @@ class ResponseTooLarge(BankIconFetchError):
 
 
 class Unreachable(BankIconFetchError):
-    """Die Website ist nicht erreichbar (Verbindung, DNS, Timeout)."""
+    """Die Website ist nicht erreichbar (DNS, Verbindung, Timeout, Protokoll)."""
 
 
 class NoIconFound(BankIconFetchError):
     """Auf der Website wurde kein Icon gefunden."""
 
 
+class _ConnectionClosed(Exception):
+    """Die Gegenstelle hat die Verbindung vorzeitig geschlossen."""
+
+
+class _ProtocolError(Exception):
+    """Die Gegenstelle hat keine verwertbare HTTP/1.1-Antwort geliefert."""
+
+
 @dataclass(frozen=True, slots=True)
 class FetchRequest:
-    """Eine einzelne, bereits SSRF-gepruefte HTTPS-Anfrage an eine feste IP."""
+    """Eine bereits SSRF-gepruefte HTTPS-Anfrage an eine feste IP.
+
+    ``deadline`` ist ein absoluter Zeitpunkt der monotonen Uhr
+    (:func:`_monotonic`); ``timeout`` ist die beim Erstellen verbleibende Spanne.
+    """
 
     host: str
     ip: str
@@ -129,6 +156,7 @@ class FetchRequest:
     path: str
     timeout: float
     max_bytes: int
+    deadline: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,6 +174,16 @@ class Transport(Protocol):
 
     def get(self, request: FetchRequest) -> FetchResponse:
         """Fuehrt die Anfrage aus und liefert die Antwort."""
+
+
+class _ReadableSocket(Protocol):
+    """Nur die fuer das Antwortlesen noetige Socket-Naht."""
+
+    def settimeout(self, value: float | None) -> None:
+        """Setzt den Empfangs-Timeout."""
+
+    def recv(self, bufsize: int) -> bytes:
+        """Empfaengt bis zu ``bufsize`` Bytes."""
 
 
 #: Aufloesung eines Hostnamens in seine IP-Adressen.
@@ -190,6 +228,36 @@ def resolve_host(host: str) -> list[str]:
     return addresses
 
 
+def _normalize_host(host: str) -> str:
+    """Normalisiert einen Hostnamen IDNA-sicher auf ASCII (Punycode).
+
+    Der Host wird kleingeschrieben und per IDNA in ASCII ueberfuehrt, damit
+    Vergleich, DNS, SNI und Host-Header denselben ASCII-Namen nutzen. Ein
+    ungueltiger Name wird **vor** dem Netz als :class:`WebsiteNotUsable`
+    abgelehnt (nie ein ``UnicodeEncodeError``).
+
+    Raises:
+        WebsiteNotUsable: Der Name ist leer oder kein gueltiger Hostname.
+    """
+
+    candidate = host.strip().lower()
+    if not candidate:
+        raise WebsiteNotUsable("Die Website der Bank nennt keinen gueltigen Host.")
+    try:
+        ascii_host = candidate.encode("idna").decode("ascii")
+    except UnicodeError as exc:
+        raise WebsiteNotUsable("Der Host der Bank-Website ist kein gueltiger Name.") from exc
+    if not ascii_host:
+        raise WebsiteNotUsable("Der Host der Bank-Website ist kein gueltiger Name.")
+    return ascii_host
+
+
+def _remaining(deadline: float) -> float:
+    """Verbleibende Spanne bis ``deadline`` (kann negativ sein)."""
+
+    return deadline - _monotonic()
+
+
 @dataclass(frozen=True, slots=True)
 class _Target:
     """Aufbereitetes Ziel: Host, Startseiten- und Favicon-URL."""
@@ -209,8 +277,7 @@ def _parse_website(website: str) -> _Target:
     parts = urlsplit(website)
     if parts.scheme.lower() != "https":
         raise WebsiteNotUsable("Fuer den Web-Abruf muss die Website der Bank mit https:// beginnen.")
-    host = (parts.hostname or "").lower()
-    if not host:
+    if not parts.hostname:
         raise WebsiteNotUsable("Die hinterlegte Website der Bank ist keine gueltige URL.")
     try:
         port = parts.port
@@ -218,6 +285,7 @@ def _parse_website(website: str) -> _Target:
         raise WebsiteNotUsable("Die hinterlegte Website der Bank nennt einen ungueltigen Port.") from exc
     if port not in (None, 443):
         raise WebsiteNotUsable("Der Web-Abruf ist nur ueber den Standard-HTTPS-Port 443 erlaubt.")
+    host = _normalize_host(parts.hostname)
     page_url = urlunsplit(("https", host, parts.path or "/", parts.query, ""))
     favicon_url = urlunsplit(("https", host, "/favicon.ico", "", ""))
     return _Target(host=host, page_url=page_url, favicon_url=favicon_url)
@@ -232,12 +300,12 @@ def _request_path(parts: SplitResult) -> str:
     return path
 
 
-def _fetch(url: str, target: _Target, transport: Transport, resolver: Resolver) -> FetchResponse:
+def _fetch(url: str, target: _Target, transport: Transport, resolver: Resolver, deadline: float) -> FetchResponse:
     """Ruft ``url`` ab und folgt dabei Weiterleitungen (SSRF-sicher).
 
     Jede Weiterleitung wird erneut geprueft: HTTPS, gleicher Host, Port 443 und
     eine oeffentliche aufgeloeste IP. Der Transport verbindet auf die gepruefte
-    IP, nicht auf den Namen.
+    IP, nicht auf den Namen. Es gilt durchgaengig dieselbe ``deadline``.
 
     Raises:
         WebsiteNotUsable: Schema, Host oder Port einer Weiterleitung sind unzulaessig.
@@ -245,18 +313,20 @@ def _fetch(url: str, target: _Target, transport: Transport, resolver: Resolver) 
         UnsafeAddress: Eine aufgeloeste Adresse ist nicht oeffentlich.
         TooManyRedirects: Mehr als :data:`MAX_REDIRECTS` Weiterleitungen.
         ResponseTooLarge: Die Antwort ueberschreitet :data:`MAX_FETCH_BYTES`.
-        Unreachable: Der Host ist nicht aufloesbar.
+        Unreachable: Nicht aufloesbar, nicht erreichbar oder Deadline erreicht.
     """
 
     current = url
     redirects = 0
     while True:
+        if _remaining(deadline) <= 0.0:
+            raise Unreachable("Die Website der Bank ist nicht erreichbar.")
         parts = urlsplit(current)
         if parts.scheme.lower() != "https":
             raise WebsiteNotUsable("Weiterleitungen muessen auf https bleiben.")
-        host = (parts.hostname or "").lower()
-        if not host:
+        if not parts.hostname:
             raise WebsiteNotUsable("Eine Weiterleitung nennt keinen Host.")
+        host = _normalize_host(parts.hostname)
         if host != target.host:
             raise ForeignRedirect("Die Website der Bank leitet auf einen anderen Host weiter.")
         try:
@@ -266,21 +336,28 @@ def _fetch(url: str, target: _Target, transport: Transport, resolver: Resolver) 
         if port not in (None, 443):
             raise WebsiteNotUsable("Der Web-Abruf ist nur ueber den Standard-HTTPS-Port 443 erlaubt.")
 
-        addresses = resolver(host)
+        try:
+            addresses = resolver(host)
+        except OSError as exc:
+            raise Unreachable("Die Website der Bank ist nicht erreichbar.") from exc
         if not addresses:
-            raise Unreachable("Der Host der Bank-Website ist nicht aufloesbar.")
+            raise Unreachable("Die Website der Bank ist nicht erreichbar.")
         for address in addresses:
             if not is_public_ip(address):
                 raise UnsafeAddress("Die Bank-Website verweist auf eine nicht oeffentliche Adresse.")
 
+        remaining = _remaining(deadline)
+        if remaining <= 0.0:
+            raise Unreachable("Die Website der Bank ist nicht erreichbar.")
         response = transport.get(
             FetchRequest(
                 host=host,
                 ip=addresses[0],
                 port=443,
                 path=_request_path(parts),
-                timeout=FETCH_TIMEOUT_SECONDS,
+                timeout=remaining,
                 max_bytes=MAX_FETCH_BYTES,
+                deadline=deadline,
             ),
         )
         if response.too_large:
@@ -333,7 +410,11 @@ def _find_icon_link(body: bytes, page_url: str, host: str) -> str | None:
         parts = urlsplit(candidate)
         if parts.scheme.lower() != "https":
             continue
-        if (parts.hostname or "").lower() != host:
+        try:
+            candidate_host = _normalize_host(parts.hostname or "")
+        except WebsiteNotUsable:
+            continue
+        if candidate_host != host:
             continue
         try:
             port = parts.port
@@ -341,11 +422,11 @@ def _find_icon_link(body: bytes, page_url: str, host: str) -> str | None:
             continue
         if port not in (None, 443):
             continue
-        return candidate
+        return urlunsplit(("https", host, parts.path or "/", parts.query, ""))
     return None
 
 
-def _download_icon(target: _Target, transport: Transport, resolver: Resolver) -> bytes:
+def _download_icon(target: _Target, transport: Transport, resolver: Resolver, deadline: float) -> bytes:
     """Laedt die Icon-Bytes: erst Startseiten-Verweis, sonst ``/favicon.ico``.
 
     Sicherheitsfehler (fremder Host, nicht oeffentliche Adresse, zu grosse
@@ -360,7 +441,7 @@ def _download_icon(target: _Target, transport: Transport, resolver: Resolver) ->
     got_response = False
     page_error: BankIconFetchError | None = None
     try:
-        page = _fetch(target.page_url, target, transport, resolver)
+        page = _fetch(target.page_url, target, transport, resolver, deadline)
     except Unreachable as exc:
         page_error = exc
     else:
@@ -369,7 +450,7 @@ def _download_icon(target: _Target, transport: Transport, resolver: Resolver) ->
             icon_url = _find_icon_link(page.body, target.page_url, target.host)
             if icon_url is not None:
                 try:
-                    icon = _fetch(icon_url, target, transport, resolver)
+                    icon = _fetch(icon_url, target, transport, resolver, deadline)
                 except Unreachable:
                     pass
                 else:
@@ -378,7 +459,7 @@ def _download_icon(target: _Target, transport: Transport, resolver: Resolver) ->
                         return icon.body
 
     try:
-        favicon = _fetch(target.favicon_url, target, transport, resolver)
+        favicon = _fetch(target.favicon_url, target, transport, resolver, deadline)
     except Unreachable:
         pass
     else:
@@ -392,7 +473,7 @@ def _download_icon(target: _Target, transport: Transport, resolver: Resolver) ->
 
 
 def _build_request(request: FetchRequest) -> bytes:
-    """Baut die HTTP/1.1-Anfrage fuer den Standard-Transport."""
+    """Baut die HTTP/1.1-Anfrage fuer den Standard-Transport (ASCII)."""
 
     head = (
         f"GET {request.path} HTTP/1.1\r\n"
@@ -406,18 +487,145 @@ def _build_request(request: FetchRequest) -> bytes:
     return head.encode("ascii")
 
 
-def _read_response(sock: ssl.SSLSocket, max_bytes: int) -> FetchResponse:
-    """Liest die HTTP-Antwort von ``sock`` und begrenzt den Koerper."""
+class _DeadlineReader:
+    """Empfaengt Bytes mit einem monotonen Gesamt-Deadline.
 
-    response = http.client.HTTPResponse(sock)
+    Jeder ``recv`` bekommt nur die verbleibende Spanne als Timeout. Ein langsam
+    troepfelnder Strom fuehrt daher nach spaetestens ``deadline`` zu einem
+    ``TimeoutError``; die Zeit zwischen zwei Empfaengen setzt den Timeout nicht
+    zurueck.
+    """
+
+    def __init__(self, sock: _ReadableSocket, deadline: float) -> None:
+        self._sock = sock
+        self._deadline = deadline
+        self._buffer = bytearray()
+
+    def _fill(self) -> None:
+        remaining = _remaining(self._deadline)
+        if remaining <= 0.0:
+            raise TimeoutError("Zeitueberschreitung")
+        self._sock.settimeout(remaining)
+        data = self._sock.recv(_READ_CHUNK)
+        if not data:
+            raise _ConnectionClosed()
+        self._buffer += data
+
+    def read_line(self, limit: int) -> bytes:
+        """Liest eine CRLF-terminierte Zeile (ohne CRLF); leer bei Blank-Zeile."""
+
+        while True:
+            index = self._buffer.find(b"\r\n")
+            if index >= 0:
+                line = bytes(self._buffer[:index])
+                del self._buffer[: index + 2]
+                return line
+            if len(self._buffer) > limit:
+                raise _ProtocolError("Kopfzeile zu lang.")
+            self._fill()
+
+    def read_exact(self, size: int) -> bytes:
+        """Liest genau ``size`` Bytes."""
+
+        while len(self._buffer) < size:
+            self._fill()
+        data = bytes(self._buffer[:size])
+        del self._buffer[:size]
+        return data
+
+    def read_until_close(self, limit: int) -> bytes:
+        """Liest bis Verbindungsende, hoechstens ``limit`` Bytes."""
+
+        out = bytearray()
+        while True:
+            if self._buffer:
+                out += self._buffer
+                self._buffer.clear()
+                if len(out) >= limit:
+                    return bytes(out[:limit])
+            try:
+                self._fill()
+            except _ConnectionClosed:
+                return bytes(out)
+
+
+def _parse_content_length(value: str) -> int:
+    """Parst eine Content-Length-Kopfzeile."""
+
     try:
-        response.begin()
-        status = response.status
-        headers = {name.lower(): value for name, value in response.getheaders()}
-        body = response.read(max_bytes + 1)
-    finally:
-        response.close()
-    too_large = len(body) > max_bytes
+        length = int(value.strip())
+    except ValueError as exc:
+        raise _ProtocolError("Ungueltige Content-Length.") from exc
+    if length < 0:
+        raise _ProtocolError("Ungueltige Content-Length.")
+    return length
+
+
+def _read_chunked(reader: _DeadlineReader, max_bytes: int) -> tuple[bytes, bool]:
+    """Dekodiert einen chunked-Koerper, begrenzt auf ``max_bytes``."""
+
+    body = bytearray()
+    while True:
+        size_field = reader.read_line(_HEADER_LINE_LIMIT).split(b";", 1)[0].strip()
+        try:
+            size = int(size_field, 16)
+        except ValueError as exc:
+            raise _ProtocolError("Ungueltige Chunk-Groesse.") from exc
+        if size < 0:
+            raise _ProtocolError("Ungueltige Chunk-Groesse.")
+        if size == 0:
+            for _ in range(_HEADER_COUNT_LIMIT):
+                if not reader.read_line(_HEADER_LINE_LIMIT):
+                    break
+            return bytes(body), False
+        if len(body) + size > max_bytes:
+            return bytes(body), True
+        body += reader.read_exact(size)
+        reader.read_exact(2)
+
+
+def _read_body(reader: _DeadlineReader, status: int, headers: Mapping[str, str], max_bytes: int) -> tuple[bytes, bool]:
+    """Liest den Koerper anhand der Framing-Kopfzeilen (begrenzt)."""
+
+    if status in (204, 304) or 100 <= status < 200:
+        return b"", False
+    if "chunked" in headers.get("transfer-encoding", "").lower():
+        return _read_chunked(reader, max_bytes)
+    if "content-length" in headers:
+        length = _parse_content_length(headers["content-length"])
+        if length > max_bytes:
+            return b"", True
+        return reader.read_exact(length), False
+    return reader.read_until_close(max_bytes + 1), False
+
+
+def _read_http_message(sock: _ReadableSocket, max_bytes: int, deadline: float) -> FetchResponse:
+    """Liest eine HTTP/1.1-Antwort mit Gesamt-Deadline und begrenztem Koerper.
+
+    Raises:
+        TimeoutError: Die Deadline wurde (auch bei langsamem Strom) erreicht.
+        _ProtocolError: Keine verwertbare HTTP/1.1-Antwort.
+        _ConnectionClosed: Verbindung vor dem Ende der Antwort geschlossen.
+    """
+
+    reader = _DeadlineReader(sock, deadline)
+    status_line = reader.read_line(_HEADER_LINE_LIMIT)
+    parts = status_line.split(b" ", 2)
+    if len(parts) < 2 or not parts[1].isdigit():
+        raise _ProtocolError("Ungueltige Statuszeile.")
+    status = int(parts[1])
+
+    headers: dict[str, str] = {}
+    for _ in range(_HEADER_COUNT_LIMIT):
+        line = reader.read_line(_HEADER_LINE_LIMIT)
+        if not line:
+            break
+        name, separator, value = line.partition(b":")
+        if not separator:
+            continue
+        headers[name.decode("latin-1").strip().lower()] = value.decode("latin-1").strip()
+
+    body, too_large = _read_body(reader, status, headers, max_bytes)
     return FetchResponse(status=status, headers=headers, body=body[:max_bytes], too_large=too_large)
 
 
@@ -425,22 +633,26 @@ class StdlibHttpsTransport:
     """Standard-Transport ueber die Standardbibliothek (kein neues Paket).
 
     Verbindet auf die **gepruefte IP** (nicht auf den Namen), setzt SNI und
-    Zertifikatspruefung auf den Hostnamen und liest die Antwort begrenzt.
+    Zertifikatspruefung auf den Hostnamen und liest die Antwort mit einem
+    monotonen Gesamt-Deadline.
     """
 
     def __init__(self, *, ssl_context: ssl.SSLContext | None = None) -> None:
         self._context = ssl_context if ssl_context is not None else ssl.create_default_context()
 
     def get(self, request: FetchRequest) -> FetchResponse:
-        """Fuehrt die Anfrage aus; Verbindungsfehler werden als ``Unreachable`` gemeldet."""
+        """Fuehrt die Anfrage aus; Fehler werden als ``Unreachable`` gemeldet."""
 
+        remaining = _remaining(request.deadline)
+        if remaining <= 0.0:
+            raise Unreachable("Die Website der Bank ist nicht erreichbar.")
         try:
-            with socket.create_connection((request.ip, request.port), timeout=request.timeout) as raw:
+            with socket.create_connection((request.ip, request.port), timeout=remaining) as raw:
                 with self._context.wrap_socket(raw, server_hostname=request.host) as tls:
-                    tls.settimeout(request.timeout)
+                    tls.settimeout(_remaining(request.deadline))
                     tls.sendall(_build_request(request))
-                    return _read_response(tls, request.max_bytes)
-        except (OSError, http.client.HTTPException, TimeoutError) as exc:
+                    return _read_http_message(tls, request.max_bytes, request.deadline)
+        except (OSError, TimeoutError, _ConnectionClosed, _ProtocolError) as exc:
             raise Unreachable("Die Website der Bank ist nicht erreichbar.") from exc
 
 
@@ -459,8 +671,9 @@ def fetch_bank_icon(
     """Laedt das Bank-Icon einmalig von der hinterlegten Website (F-KTO-08).
 
     Prueft zuerst die Bankversion (F-CON-02, vor jedem Netzwerkzugriff), laedt
-    dann die Icon-Bytes (siehe :func:`_download_icon`) und uebergibt sie der
-    bestehenden Icon-Pipeline (F-KTO-11, ICO erlaubt).
+    dann die Icon-Bytes unter **einer** Gesamt-Deadline (siehe
+    :func:`_download_icon`) und uebergibt sie der bestehenden Icon-Pipeline
+    (F-KTO-11, ICO erlaubt).
 
     Args:
         session: Offene Datenbanksession.
@@ -490,9 +703,11 @@ def fetch_bank_icon(
         raise NoWebsiteConfigured("Fuer diese Bank ist keine Website hinterlegt.")
 
     target = _parse_website(website)
+    deadline = _monotonic() + FETCH_TIMEOUT_SECONDS
     icon_bytes = _download_icon(
         target,
         transport if transport is not None else _default_transport,
         resolver if resolver is not None else _default_resolver,
+        deadline,
     )
     return set_bank_icon(session, bank_id, expected_version=expected_version, data=icon_bytes, allow_ico=True)

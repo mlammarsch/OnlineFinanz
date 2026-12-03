@@ -11,6 +11,7 @@ findet kein echter Abruf statt. Die Bilder werden im Test erzeugt (D8).
 from __future__ import annotations
 
 import socket
+import time
 from io import BytesIO
 
 import pytest
@@ -373,6 +374,7 @@ def test_standard_transport_meldet_timeout_als_nicht_erreichbar(monkeypatch: pyt
                 path="/",
                 timeout=1.0,
                 max_bytes=1024,
+                deadline=time.monotonic() + 10.0,
             ),
         )
 
@@ -454,3 +456,252 @@ def test_route_version_unter_eins_liefert_422(client: TestClient) -> None:
     response = client.post(f"/api/banks/{bank_id}/icon/fetch", params={"version": 0})
 
     assert response.status_code == 422
+
+
+# -------------------------------------------------- Fehleruebersetzung (kein 500)
+
+
+def test_dns_aufloesung_fehler_wird_nicht_erreichbar(client: TestClient) -> None:
+    """F-KTO-08/N-SEC-05: ein DNS-Fehler (OSError) wird zu 'nicht erreichbar', kein 500."""
+
+    bank_id = _create_bank(client, website="https://bank.example")
+    transport = FakeTransport({})
+
+    def resolver(host: str) -> tuple[str, ...]:
+        raise socket.gaierror(11001, "getaddrinfo failed")
+
+    with pytest.raises(bank_icon_fetch.Unreachable):
+        _run(client, bank_id, version=1, transport=transport, resolver=resolver)
+
+    assert transport.requests == []
+
+
+def test_route_dns_fehler_liefert_422_nicht_500(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """F-KTO-08: ein DNS-Fehler liefert an der Route 422 im Klartext, kein 500."""
+
+    bank_id = _create_bank(client, website="https://bank.example")
+
+    def resolver(host: str) -> tuple[str, ...]:
+        raise socket.gaierror(11001, "getaddrinfo failed")
+
+    monkeypatch.setattr(bank_icon_fetch, "_default_resolver", resolver)
+    monkeypatch.setattr(bank_icon_fetch, "_default_transport", FakeTransport({}))
+
+    response = client.post(f"/api/banks/{bank_id}/icon/fetch", params={"version": 1})
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "domain_error"
+    assert "erreichbar" in body["message"]
+    assert "11001" not in body["message"]
+
+
+# --------------------------------------------------------- IDN/Unicode-Hostnamen
+
+
+def test_idn_host_wird_idna_normalisiert(client: TestClient) -> None:
+    """F-KTO-10/N-SEC-05: ein Unicode-Host wird IDNA-normalisiert (DNS, Host-Header)."""
+
+    bank_id = _create_bank(client, website="https://münchen.example")
+    seen: list[str] = []
+
+    def resolver(host: str) -> tuple[str, ...]:
+        seen.append(host)
+        return (PUBLIC_IP,)
+
+    transport = FakeTransport(
+        {
+            "/": _html(b'<link rel="icon" href="/i.png">'),
+            "/i.png": FetchResponse(status=200, headers={}, body=PNG),
+        },
+    )
+
+    result = _run(client, bank_id, version=1, transport=transport, resolver=resolver)
+
+    assert result.has_icon is True
+    assert seen == ["xn--mnchen-3ya.example"] * 2
+    assert [request.host for request in transport.requests] == ["xn--mnchen-3ya.example"] * 2
+
+
+def test_ungueltiger_idn_host_wird_vor_dem_netz_abgelehnt(client: TestClient) -> None:
+    """F-KTO-10: ein ungueltiger Hostname wird vor dem Netz als Klartext abgelehnt."""
+
+    bank_id = _create_bank(client, website="https://bank..example")
+    transport = FakeTransport({})
+
+    with pytest.raises(bank_icon_fetch.WebsiteNotUsable):
+        _run(client, bank_id, version=1, transport=transport)
+
+    assert transport.requests == []
+
+
+# --------------------------------------------------------- DNS-Pruefung / Pinning
+
+
+def test_gemischte_dns_antwort_wird_komplett_abgelehnt(client: TestClient) -> None:
+    """N-SEC-05: enthaelt die DNS-Antwort auch nur eine private IP, wird abgelehnt."""
+
+    bank_id = _create_bank(client, website="https://bank.example")
+    transport = FakeTransport({"/": _html(b"<html></html>")})
+
+    with pytest.raises(bank_icon_fetch.UnsafeAddress):
+        _run(client, bank_id, version=1, transport=transport, resolver=lambda host: (PUBLIC_IP, "10.0.0.1"))
+
+    assert transport.requests == []
+
+
+class _FakeRawSocket:
+    """Minimales Kontextobjekt fuer ``socket.create_connection``."""
+
+    def __enter__(self) -> _FakeRawSocket:
+        return self
+
+    def __exit__(self, *args: object) -> bool:
+        return False
+
+
+class _FakeTlsSocket:
+    """TLS-Ersatz: gibt eine vorbereitete Antwort aus und merkt die Anfrage."""
+
+    def __init__(self, payload: bytes) -> None:
+        self._payload = payload
+        self._position = 0
+        self.sent = b""
+
+    def settimeout(self, value: float | None) -> None:
+        return None
+
+    def sendall(self, data: bytes) -> None:
+        self.sent += data
+
+    def recv(self, bufsize: int) -> bytes:
+        chunk = self._payload[self._position : self._position + bufsize]
+        self._position += len(chunk)
+        return chunk
+
+    def __enter__(self) -> _FakeTlsSocket:
+        return self
+
+    def __exit__(self, *args: object) -> bool:
+        return False
+
+
+class _FakeSSLContext:
+    """SSL-Kontext-Ersatz, der den Server-Namen aufzeichnet."""
+
+    def __init__(self, wrapped: _FakeTlsSocket) -> None:
+        self._wrapped = wrapped
+        self.server_names: list[str] = []
+
+    def wrap_socket(self, raw: object, *, server_hostname: str) -> _FakeTlsSocket:
+        self.server_names.append(server_hostname)
+        return self._wrapped
+
+
+class _DripSocket:
+    """Socket-Ersatz, der pro ``recv`` nur wenige Bytes liefert (Slow Drip)."""
+
+    def __init__(self, step: int = 1) -> None:
+        self._step = step
+        self.calls = 0
+
+    def settimeout(self, value: float | None) -> None:
+        return None
+
+    def recv(self, bufsize: int) -> bytes:
+        self.calls += 1
+        return b"x" * min(self._step, bufsize)
+
+
+def _stepping_clock(step: float):  # type: ignore[no-untyped-def]
+    """Uhr, die bei jedem Aufruf ``step`` vorspringt (kein echtes Warten)."""
+
+    state = {"value": 0.0}
+
+    def clock() -> float:
+        current = state["value"]
+        state["value"] += step
+        return current
+
+    return clock
+
+
+def test_standard_transport_verbindet_zur_geprueften_ip(monkeypatch: pytest.MonkeyPatch) -> None:
+    """N-SEC-05: der Stdlib-Transport verbindet auf die IP (Pinning), SNI = Host."""
+
+    raw = _FakeRawSocket()
+    tls = _FakeTlsSocket(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nPNGD")
+    context = _FakeSSLContext(tls)
+    captured: dict[str, object] = {}
+
+    def _create(address: object, timeout: object = None) -> _FakeRawSocket:
+        captured["address"] = address
+        return raw
+
+    monkeypatch.setattr(socket, "create_connection", _create)
+    transport = StdlibHttpsTransport(ssl_context=context)  # type: ignore[arg-type]
+
+    response = transport.get(
+        FetchRequest(
+            host="bank.example",
+            ip="203.0.113.7",
+            port=443,
+            path="/favicon.ico",
+            timeout=5.0,
+            max_bytes=1024,
+            deadline=time.monotonic() + 10.0,
+        ),
+    )
+
+    assert captured["address"] == ("203.0.113.7", 443)
+    assert context.server_names == ["bank.example"]
+    assert response.status == 200
+    assert response.body == b"PNGD"
+    assert b"Host: bank.example\r\n" in tls.sent
+
+
+# ----------------------------------------------------- Gesamt-Deadline / Slow Drip
+
+
+def test_slow_drip_ueberschreitet_gesamtdeadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """N-SEC-05: ein langsam troepfelnder Strom endet an der Gesamt-Deadline."""
+
+    monkeypatch.setattr(bank_icon_fetch, "_monotonic", _stepping_clock(1.0))
+    sock = _DripSocket(step=1)
+
+    with pytest.raises(TimeoutError):
+        bank_icon_fetch._read_http_message(sock, max_bytes=1024, deadline=10.0)
+
+    # Nach zehn Ein-Byte-Empfaengen ist die 10-Sekunden-Deadline erreicht.
+    assert sock.calls == 10
+
+
+def test_gesamtdeadline_bricht_weitere_requests_ab(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """F-KTO-08: die Gesamt-Deadline gilt ueber alle Requests/Weiterleitungen hinweg."""
+
+    bank_id = _create_bank(client, website="https://bank.example")
+    monkeypatch.setattr(bank_icon_fetch, "_monotonic", _stepping_clock(3.0))
+    transport = FakeTransport({"/": FetchResponse(status=302, headers={"location": "/a"}, body=b"")})
+
+    with pytest.raises(bank_icon_fetch.Unreachable):
+        _run(client, bank_id, version=1, transport=transport)
+
+    assert [request.path for request in transport.requests] == ["/"]
+
+
+def test_erfolgreiche_same_host_weiterleitung(client: TestClient) -> None:
+    """F-KTO-08: eine gleicher-Host-Weiterleitung wird mitverfolgt."""
+
+    bank_id = _create_bank(client, website="https://bank.example")
+    transport = FakeTransport(
+        {
+            "/": FetchResponse(status=302, headers={"location": "/home"}, body=b""),
+            "/home": _html(b'<link rel="icon" href="/logo.png">'),
+            "/logo.png": FetchResponse(status=200, headers={}, body=PNG),
+        },
+    )
+
+    result = _run(client, bank_id, version=1, transport=transport)
+
+    assert result.has_icon is True
+    assert [request.path for request in transport.requests] == ["/", "/home", "/logo.png"]
